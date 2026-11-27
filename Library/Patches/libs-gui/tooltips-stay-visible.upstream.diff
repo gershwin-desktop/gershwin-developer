@@ -1,0 +1,260 @@
+diff --git a/ChangeLog b/ChangeLog
+index 9cfe50596..ea053b0e6 100644
+--- a/ChangeLog
++++ b/ChangeLog
+@@ -1,3 +1,43 @@
++2026-11-27  Simon Peter <probonopd@users.noreply.github.com>
++
++	* Source/GSToolTips.h, Source/GSToolTips.m (-keyDown:): New method,
++	hide the tool tip.
++	* Source/NSWindow.m (-sendEvent:): Call it for the visible tool tip
++	when a key is pressed.
++
++2026-11-27  Simon Peter <probonopd@users.noreply.github.com>
++
++	* Source/GSToolTips.m (-_timedOut:): Do not leave the tool tip
++	window under the pointer when it is pushed back onto the screen
++	near the bottom right corner; put it above or to the left of the
++	pointer.  Otherwise the pointer left the view for the tip, which hid
++	it at once and showed it again on the next mouse move.
++
++2026-11-27  Simon Peter <probonopd@users.noreply.github.com>
++
++	* Headers/Additions/GNUstepGUI/GSTrackingRect.h: Add the flag
++	followsBounds.
++	* Source/GSToolTips.m (-setToolTip:): Set it on the tracking
++	rectangle of a whole-view tool tip.
++	* Source/NSWindow.m (-sendEvent:): Use the current bounds of the
++	view for such a rectangle.  A view created with an empty frame and
++	sized later never showed its tool tip.
++
++2026-11-27  Simon Peter <probonopd@users.noreply.github.com>
++
++	* Source/GSToolTips.m (-addToolTipRect:owner:userData:): Do not
++	refuse a rectangle while the delay timer of some tip is running.  A
++	view that rebuilt its tips during that time lost them.
++
++2026-11-27  Simon Peter <probonopd@users.noreply.github.com>
++
++	* Source/GSToolTips.m (-_endDisplay:, -_timedOut:)
++	(-removeToolTip:): Remember which object and tracking rectangle the
++	tool tip on screen belongs to and take it down only for that one.
++	The tip window is shared by all views, so any view removing or
++	rebuilding its own tips, or being deallocated, used to hide the tip
++	of the view the pointer was resting on.
++
+ 2026-11-20 In-Ho Yi <chajath@gmail.com>
+ 
+ 	* Source/NSWindow.m (-deminiaturize:): Post
+diff --git a/Headers/Additions/GNUstepGUI/GSTrackingRect.h b/Headers/Additions/GNUstepGUI/GSTrackingRect.h
+index c7acf3e8d..3d0bb180a 100644
+--- a/Headers/Additions/GNUstepGUI/GSTrackingRect.h
++++ b/Headers/Additions/GNUstepGUI/GSTrackingRect.h
+@@ -47,6 +47,7 @@ APPKIT_EXPORT_CLASS
+     unsigned	checked:1;
+     unsigned	ownerRespondsToMouseEntered:1;
+     unsigned	ownerRespondsToMouseExited:1;
++    unsigned	followsBounds:1;
+   } flags;
+ }
+ 
+diff --git a/Source/GSToolTips.h b/Source/GSToolTips.h
+index cc3f0c51f..e95da735b 100644
+--- a/Source/GSToolTips.h
++++ b/Source/GSToolTips.h
+@@ -76,6 +76,8 @@
+  */
+ - (void) mouseDown: (NSEvent *)theEvent;
+ 
++- (void) keyDown: (NSEvent *)theEvent;
++
+ /** Move tooltip window with user's mouse movement.
+  */
+ - (void) mouseMoved: (NSEvent *)theEvent;
+diff --git a/Source/GSToolTips.m b/Source/GSToolTips.m
+index 20bff13f6..f83e30a09 100644
+--- a/Source/GSToolTips.m
++++ b/Source/GSToolTips.m
+@@ -219,6 +219,8 @@ static NSMapTable	*viewsMap = 0;
+ static NSTimer		*timer = nil;
+ static GSToolTips       *timedObject = nil;
+ static NSTrackingRectTag timedTag = NSNotFound;
++static GSToolTips       *displayedObject = nil;
++static NSTrackingRectTag displayedTag = NSNotFound;
+ // Having a single stored panel for tooltips greatly reduces callback interaction from MS-Windows
+ static GSTTPanel	*window = nil;
+ // Prevent Windows callback API from attempting to dismiss tooltip as its in the process of appearing
+@@ -304,10 +306,6 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+   NSTrackingRectTag	tag;
+   GSTTProvider		*provider;
+ 
+-  if (timer != nil)
+-    {
+-      return -1;	// A tip is already in progress.
+-    }
+   aRect = NSIntersectionRect(aRect, [view bounds]);
+   if (NSEqualRects(aRect, NSZeroRect))
+     {
+@@ -422,6 +420,11 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+   [self _endDisplay];
+ }
+ 
++- (void) keyDown: (NSEvent *)theEvent
++{
++  [self _endDisplay];
++}
++
+ - (void) mouseMoved: (NSEvent *)theEvent
+ {
+   NSPoint mouseLocation;
+@@ -493,6 +496,7 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+     {
+       if (rect->tag == tag && rect->owner == self)
+ 	{
++	  [self _endDisplay: tag];
+ 	  RELEASE((GSTTProvider*)rect->user_data);
+ 	  rect->user_data = 0;
+ 	  [view removeTrackingRect: tag];
+@@ -519,6 +523,8 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+       if (toolTipTag == -1)
+         {
+ 	  NSRect	rect;
++	  NSEnumerator		*enumerator;
++	  GSTrackingRect	*trackingRect;
+ 
+ 	  rect = [view bounds];
+ 	  provider = [[GSTTProvider alloc] initWithObject: string
+@@ -527,6 +533,14 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+ 				       owner: self
+ 				    userData: provider
+ 				assumeInside: NO];
++	  enumerator = [((NSViewPtr)view)->_tracking_rects objectEnumerator];
++	  while ((trackingRect = [enumerator nextObject]) != nil)
++	    {
++	      if (trackingRect->tag == toolTipTag)
++		{
++		  trackingRect->flags.followsBounds = 1;
++		}
++	    }
+ 	}
+       else
+         {
+@@ -572,8 +586,19 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+ 
+ - (void) _endDisplay: (NSTrackingRectTag)tag
+ {
++  BOOL	showing;
++  BOOL	pending;
++
+   if (isOpening)
+     return;
++  showing = (displayedObject == self
++    && (displayedTag == tag || tag == NSNotFound));
++  pending = (timer != nil && timedObject == self
++    && (timedTag == tag || tag == NSNotFound));
++  if (showing == NO && pending == NO)
++    {
++      return;
++    }
+   if ([NSWindow _toolTipVisible] == self)
+     {
+       [NSWindow _setToolTipVisible: nil];
+@@ -581,7 +606,7 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+   /* If there is currently a timer running for this object and it is the target tag,
+    * cancel it. Always remove if the target tag is NSNotFound
+    */
+-  if (timer != nil && timedObject == self && (timedTag == tag || tag == NSNotFound))
++  if (pending)
+     {
+       if ([timer isValid])
+ 	{
+@@ -591,11 +616,13 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+       timedObject = nil;
+       timedTag = NSNotFound;
+     }
+-  if (window != nil)
++  if (showing && window != nil)
+     {
+       [window setFrame: NSZeroRect display: NO];
+       [window orderOut:self];
+       GSDetachToolTipParentWindow(window);
++      displayedObject = nil;
++      displayedTag = NSNotFound;
+     }
+   if (restoreMouseMoved == YES)
+     {
+@@ -613,6 +640,7 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+   NSAttributedString	*toolTipText = nil;
+   NSSize		textSize;
+   NSPoint		mouseLocation = [NSEvent mouseLocation];
++  NSTrackingRectTag	tag = timedTag;
+   NSRect		visible;
+   NSRect		rect;
+   NSMutableDictionary	*attributes;
+@@ -639,6 +667,12 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+       timedTag = NSNotFound;
+     }
+ 
++  if (displayedObject != nil && displayedObject != self)
++    {
++      [window orderOut: self];
++      displayedObject = nil;
++      displayedTag = NSNotFound;
++    }
+   if ([window isVisible])
+     {
+       /* Moved from one tooltip view to another ... so stop displaying
+@@ -726,6 +760,18 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+       rect.origin.x = visible.origin.x;
+       rect.size.width = visible.size.width;
+     }
++  if (NSPointInRect(mouseLocation, NSInsetRect(rect, -2, -2)))
++    {
++      rect.origin.y = mouseLocation.y + 8;
++      if (NSMaxY(rect) > NSMaxY(visible))
++	{
++	  rect.origin.y = NSMaxY(visible) - NSHeight(rect);
++	}
++    }
++  if (NSPointInRect(mouseLocation, NSInsetRect(rect, -2, -2)))
++    {
++      rect.origin.x = mouseLocation.x - 8 - NSWidth(rect);
++    }
+   offset.height = rect.origin.y - mouseLocation.y;
+   offset.width = rect.origin.x - mouseLocation.x;
+ 
+@@ -734,6 +780,9 @@ GSDetachToolTipParentWindow(NSWindow *toolTipWindow)
+   [window setFrame: rect display: NO];
+   GSSyncToolTipParentWindow(window, [view window]);
+   [window orderFront: nil];
++  displayedObject = self;
++  displayedTag = tag;
++  [NSWindow _setToolTipVisible: self];
+   isOpening = NO;
+ 
+   RELEASE(toolTipText);
+diff --git a/Source/NSWindow.m b/Source/NSWindow.m
+index 6f98c438a..31f95fbf8 100644
+--- a/Source/NSWindow.m
++++ b/Source/NSWindow.m
+@@ -4001,7 +4001,8 @@ checkCursorRectanglesExited(NSView *theView,  NSEvent *theEvent, NSPoint lastPoi
+               BOOL last;
+               BOOL now;
+               GSTrackingRect *r = rects[i];
+-	      NSRect tr = NSIntersectionRect(vr, r->rectangle);
++	      NSRect tr = NSIntersectionRect(vr, r->flags.followsBounds
++		? [theView bounds] : r->rectangle);
+ 
+               if ([r isValid] == NO)
+                 {
+@@ -4388,6 +4389,10 @@ checkCursorRectanglesExited(NSView *theView,  NSEvent *theEvent, NSPoint lastPoi
+         break;
+ 
+       case NSKeyDown:
++	if (toolTipVisible != nil)
++	  {
++	    [toolTipVisible keyDown: theEvent];
++	  }
+ 	/* Always shift keyboard focus to the next and previous key view,
+ 	 * respectively, upon receiving Ctrl-Tab and Ctrl-Shift-Tab keyboard
+ 	 * events. This means that the key view loop won't get stuck in views
