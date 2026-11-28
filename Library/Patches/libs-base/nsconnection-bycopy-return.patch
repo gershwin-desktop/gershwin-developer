@@ -1,0 +1,30 @@
+--- a/Source/NSConnection.m	2026-11-27 01:51:52.461450763 +0100
++++ b/Source/NSConnection.m	2026-11-27 01:52:08.005751703 +0100
+@@ -2794,7 +2794,26 @@
+ 	      datum = alloca (objc_sizeof_type (tmptype));
+ 	    }
+ 	  [inv getReturnValue: datum];
+-	  [encoder encodeValueOfObjCType: tmptype at: datum];
++	  /* A bycopy or byref qualifier on the returned object has to reach
++	   * the coder, as it does for arguments in cifframe_dissect_call();
++	   * otherwise a (bycopy NSArray*) result goes back as a proxy and the
++	   * caller's fast enumeration of it comes back here with C array
++	   * out-parameters, which this method cannot pass.
++	   */
++	  if (*tmptype == _C_ID && (flags & _F_BYCOPY))
++	    {
++	      [encoder encodeBycopyObject: *(id*)datum];
++	    }
++#ifdef	_F_BYREF
++	  else if (*tmptype == _C_ID && (flags & _F_BYREF))
++	    {
++	      [encoder encodeByrefObject: *(id*)datum];
++	    }
++#endif
++	  else
++	    {
++	      [encoder encodeValueOfObjCType: tmptype at: datum];
++	    }
+ 	}
+ 
+ 
