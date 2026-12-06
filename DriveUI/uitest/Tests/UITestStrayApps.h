@@ -15,12 +15,31 @@
  * socketDir, owned by a process that still exists). */
 NSSet *UITestDriveUIPids(NSString *socketDir);
 
-/* Terminate every application of the calling user that serves DriveUI now
- * and did not before, except those whose process name is in keepNames (the
- * desktop components the session itself starts).  SIGTERM first so an app
- * can save, SIGKILL after grace seconds for one that is wedged.  Returns the
- * pids that were terminated.  inspect (may be nil) is called
- * for each one first, while it is still alive, to record why it was left open. */
+/* The display number of a local DISPLAY value (":99", ":99.0", "unix:99",
+ * "localhost:99" -> @"99"), nil for a remote or malformed one. */
+NSString *UITestDisplayNumber(NSString *display);
+
+/* The DISPLAY a process of the calling user runs on, nil when it cannot be
+ * read (another user's process, no DISPLAY, an unsupported system). */
+NSString *UITestProcessDisplay(pid_t pid);
+
+/* Why stray cleanup must not run on display, or nil when it may.  It may
+ * only on a display served by a virtual X server (Xvfb, Xephyr), which no
+ * login manager starts: never on :0 or on a display whose server is a real
+ * one (Xorg, Xvnc, ...), where the user's own applications live.
+ * serverListing is the output of "ps -ax -o command=", nil to run ps. */
+NSString *UITestStrayCleanupRefusal(NSString *display, NSString *serverListing);
+
+/* Terminate every application of the calling user that runs on display,
+ * serves DriveUI now and did not before, except those whose process name is
+ * in keepNames (the desktop components the session itself starts).  Nothing
+ * at all when UITestStrayCleanupRefusal() refuses display: an application on
+ * another display, or on the user's desktop, is never the test's.  SIGTERM
+ * first so an app can save, SIGKILL after grace seconds for one that is
+ * wedged.  Every termination is logged.  Returns the pids that were
+ * terminated.  inspect (may be nil) is called for each one first, while it
+ * is still alive, to record why it was left open. */
 NSArray *UITestTerminateStrayApps(NSSet *before, NSString *socketDir,
-                                  NSSet *keepNames, NSTimeInterval grace,
+                                  NSString *display, NSSet *keepNames,
+                                  NSTimeInterval grace,
                                   void (^inspect)(pid_t pid, NSString *name));

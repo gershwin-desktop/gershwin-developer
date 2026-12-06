@@ -991,7 +991,13 @@ runScript(NSString *abs, GSUITestResult *result)
     {
       NSSet *keep = [NSSet setWithObjects: @"Menu", @"Workspace", @"Dock",
         @"WindowManager", nil];
-      NSArray *closed = UITestTerminateStrayApps(before, @"/tmp", keep, 3.0,
+      NSString *display = nil;
+      if (getenv("DISPLAY") != NULL)
+        {
+          display = [NSString stringWithUTF8String: getenv("DISPLAY")];
+        }
+      NSArray *closed = UITestTerminateStrayApps(before, @"/tmp", display,
+        keep, 3.0,
         ^(pid_t pid, NSString *name)
           {
             /* An app that is open but did not answer DriveUI is the
