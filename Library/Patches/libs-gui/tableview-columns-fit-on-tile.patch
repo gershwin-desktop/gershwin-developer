@@ -1,0 +1,195 @@
+On top of tableview-column-autoresizing-style.patch (gnustep/libs-gui#982): the
+columns also follow the style when the application changes a column's width
+after the table is in its scroll view (from -tile), and fit to 0.01 instead of
+0.5 points, which left a device-pixel seam at scale 1.5.
+
+diff --git a/Source/NSTableView.m b/Source/NSTableView.m
+index 45643ca..e55fdaa 100644
+--- a/Source/NSTableView.m
++++ b/Source/NSTableView.m
+@@ -4655,8 +4655,12 @@ This method is deprecated, use -columnIndexesInRect:. */
+ 
+   delta = width - (_columnOrigins[_numberOfColumns - 1]
+                    + [[_tableColumns objectAtIndex: _numberOfColumns - 1] width]);
+-  if (delta > -0.5 && delta < 0.5)
+-    return;
++  /* Half a point would leave a seam of a whole device pixel at a scale
++     factor of 1.5. */
++  if (delta > -0.01 && delta < 0.01)
++    {
++      return;
++    }
+ 
+   columns = [NSMutableArray array];
+   for (i = 0; i < _numberOfColumns; i++)
+@@ -4691,7 +4695,7 @@ This method is deprecated, use -columnIndexesInRect:. */
+     {
+       NSMutableArray *open = [NSMutableArray arrayWithArray: columns];
+ 
+-      while ([open count] > 0 && (delta <= -0.5 || delta >= 0.5))
++      while ([open count] > 0 && (delta <= -0.01 || delta >= 0.01))
+         {
+           CGFloat share = delta / [open count];
+           NSEnumerator *en = [[NSArray arrayWithArray: open] objectEnumerator];
+@@ -4716,7 +4720,7 @@ This method is deprecated, use -columnIndexesInRect:. */
+       NSTableColumn *column;
+ 
+       while ((column = [en nextObject]) != nil
+-             && (delta <= -0.5 || delta >= 0.5))
++             && (delta <= -0.01 || delta >= 0.01))
+         {
+           CGFloat old = [column width];
+           CGFloat new = MIN(MAX(old + delta, [column minWidth]),
+@@ -5119,26 +5123,51 @@ This method is deprecated, use -columnIndexesInRect:. */
+ 
+ - (void) tile
+ {
++  static BOOL fitting = NO;
+   CGFloat table_width = 0;
+   CGFloat table_height;
++  int pass;
+ 
+   if (_tilingDisabled == YES)
+     return;
+ 
+-  if (_numberOfColumns > 0)
++  for (pass = 0; pass < 2; pass++)
+     {
+-      NSInteger i;
+-      CGFloat width;
+-
+-      _columnOrigins[0] = _bounds.origin.x;
+-      width = [[_tableColumns objectAtIndex: 0] width];
+-      table_width += width;
+-      for (i = 1; i < _numberOfColumns; i++)
++      table_width = 0;
++      if (_numberOfColumns > 0)
+ 	{
+-	  _columnOrigins[i] = _columnOrigins[i - 1] + width;
+-	  width = [[_tableColumns objectAtIndex: i] width];
++	  NSInteger i;
++	  CGFloat width;
++
++	  _columnOrigins[0] = _bounds.origin.x;
++	  width = [[_tableColumns objectAtIndex: 0] width];
+ 	  table_width += width;
++	  for (i = 1; i < _numberOfColumns; i++)
++	    {
++	      _columnOrigins[i] = _columnOrigins[i - 1] + width;
++	      width = [[_tableColumns objectAtIndex: i] width];
++	      table_width += width;
++	    }
++	}
++      /* The columns follow the style not only when the clip view changes
++	 size but also when the application changes a column's width
++	 afterwards; otherwise a table whose columns are sized after it was
++	 put in its scroll view keeps a bare strip beside its last column.
++	 Resizing tiles again, hence the guard, and the origins are taken
++	 again once the widths changed. */
++      if (pass == 0 && fitting == NO
++	  && _columnAutoresizingStyle != NSTableViewNoColumnAutoresizing
++	  && _numberOfColumns > 0
++	  && [_super_view isKindOfClass: [NSClipView class]])
++	{
++	  fitting = YES;
++	  [self _resizeColumnsToFitWidth:
++	    [self convertRect: [_super_view bounds]
++		     fromView: _super_view].size.width];
++	  fitting = NO;
++	  continue;
+ 	}
++      break;
+     }
+   /* + 1 for the last grid line */
+ 	table_height = [self _rowsHeight] + 1;
+diff --git a/Tests/gui/NSTableView/columnsFitOnTile.m b/Tests/gui/NSTableView/columnsFitOnTile.m
+new file mode 100644
+index 0000000..d4048b1
+--- /dev/null
++++ b/Tests/gui/NSTableView/columnsFitOnTile.m
+@@ -0,0 +1,85 @@
++/* With a column autoresizing style set, the columns end at the clip view's
++   edge also when the application changes a column's width after the table
++   is in its scroll view, and they end there exactly: a scroll view 451
++   device pixels wide at a scale factor of 1.5 is 300.67 points, and half a
++   point left unfilled is a whole pixel of seam. */
++#include "Testing.h"
++
++#include <Foundation/NSAutoreleasePool.h>
++#include <Foundation/NSArray.h>
++
++#include <AppKit/NSApplication.h>
++#include <AppKit/NSClipView.h>
++#include <AppKit/NSScrollView.h>
++#include <AppKit/NSTableColumn.h>
++#include <AppKit/NSTableView.h>
++
++int
++main(int argc, const char **argv)
++{
++  NSTableView		*table;
++  NSScrollView		*scroll;
++  NSTableColumn		*column;
++  NSClipView		*clip;
++  CGFloat		visible;
++  int			i;
++
++  START_SET("NSTableView columns fit on tile")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    {
++      if ([[localException name] isEqualToString:
++	NSInternalInconsistencyException])
++	{
++	  SKIP("It looks like GNUstep backend is not yet installed")
++	}
++    }
++  NS_ENDHANDLER
++
++  NS_DURING
++    {
++      table = AUTORELEASE([[NSTableView alloc]
++	initWithFrame: NSMakeRect(0, 0, 100, 100)]);
++      for (i = 0; i < 3; i++)
++	{
++	  NSString	*ident = [NSString stringWithFormat: @"%d", i];
++
++	  column = AUTORELEASE([[NSTableColumn alloc] initWithIdentifier: ident]);
++	  [column setWidth: 60.0];
++	  [column setMinWidth: 10.0];
++	  [column setMaxWidth: 1000.0];
++	  [table addTableColumn: column];
++	}
++      [table setColumnAutoresizingStyle:
++	NSTableViewLastColumnOnlyAutoresizingStyle];
++
++      scroll = AUTORELEASE([[NSScrollView alloc]
++	initWithFrame: NSMakeRect(0, 0, 451.0 / 1.5, 200)]);
++      [scroll setDocumentView: table];
++      clip = [scroll contentView];
++      visible = [table convertRect: [clip bounds] fromView: clip].size.width;
++
++      [[[table tableColumns] objectAtIndex: 2] setWidth: 40.0];
++      PASS(fabs(NSMaxX([table rectOfColumn: 2]) - visible) < 0.01,
++	"columns narrowed after the table is placed still reach the edge"
++	" (%.3f of %.3f)", NSMaxX([table rectOfColumn: 2]), visible);
++
++      [scroll setFrameSize: NSMakeSize(452.0 / 1.5, 200)];
++      visible = [table convertRect: [clip bounds] fromView: clip].size.width;
++      PASS(fabs(NSMaxX([table rectOfColumn: 2]) - visible) < 0.01,
++	"a change of two thirds of a point is followed too (%.3f of %.3f)",
++	NSMaxX([table rectOfColumn: 2]), visible);
++    }
++  NS_HANDLER
++    {
++      PASS(0, "unexpected exception %s",
++	[[localException reason] UTF8String]);
++    }
++  NS_ENDHANDLER
++
++  END_SET("NSTableView columns fit on tile")
++
++  return 0;
++}

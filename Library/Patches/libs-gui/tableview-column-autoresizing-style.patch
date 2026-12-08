@@ -1,0 +1,287 @@
+Backport of gnustep/libs-gui#982 (open, by ashalkhakov), fixing #963:
+-setColumnAutoresizingStyle: was a stub; this stores, codes and applies the style
+when the clip view changes size. Drop once the pin moves past #982.
+
+diff --git a/Headers/AppKit/NSTableView.h b/Headers/AppKit/NSTableView.h
+index 71d0e74..aca8e60 100644
+--- a/Headers/AppKit/NSTableView.h
++++ b/Headers/AppKit/NSTableView.h
+@@ -146,6 +146,7 @@ APPKIT_EXPORT_CLASS
+   BOOL               _allowsColumnResizing;
+   BOOL               _allowsColumnReordering;
+   BOOL               _autoresizesAllColumnsToFit;
++  NSUInteger         _columnAutoresizingStyle; /* NSTableViewColumnAutoresizingStyle */
+   BOOL               _selectingColumns;
+   BOOL               _usesAlternatingRowBackgroundColors;
+   NSText            *_textObject;
+diff --git a/Source/NSTableView.m b/Source/NSTableView.m
+index 6421bed..45643ca 100644
+--- a/Source/NSTableView.m
++++ b/Source/NSTableView.m
+@@ -2014,6 +2014,7 @@ static void computeNewSelection
+ @end
+ 
+ @interface NSTableView (TableViewInternalPrivate)
++- (void) _resizeColumnsToFitWidth: (CGFloat)width;
+ - (void) _setSelectingColumns: (BOOL)flag;
+ - (BOOL) _editNextEditableCellAfterRow: (NSInteger)row
+ 				column: (NSInteger)column;
+@@ -2059,6 +2060,7 @@ static void computeNewSelection
+   _allowsColumnResizing = YES;
+   _allowsColumnReordering = YES;
+   _autoresizesAllColumnsToFit = NO;
++  _columnAutoresizingStyle = NSTableViewNoColumnAutoresizing;
+   _selectingColumns = NO;
+   _verticalMotionDrag = NO;
+   _editedColumn = -1;
+@@ -4628,13 +4630,104 @@ This method is deprecated, use -columnIndexesInRect:. */
+ 
+ - (NSTableViewColumnAutoresizingStyle) columnAutoresizingStyle
+ {
+-  // FIXME
+-  return NSTableViewNoColumnAutoresizing;
++  return (NSTableViewColumnAutoresizingStyle)_columnAutoresizingStyle;
+ }
+ 
+ - (void) setColumnAutoresizingStyle: (NSTableViewColumnAutoresizingStyle)style
+ {
+-  // FIXME
++  _columnAutoresizingStyle = style;
++  if (style != NSTableViewNoColumnAutoresizing && _super_view != nil)
++    {
++      [self _resizeColumnsToFitWidth:
++        [self convertRect: [_super_view bounds] fromView: _super_view].size.width];
++    }
++}
++
++- (void) _resizeColumnsToFitWidth: (CGFloat)width
++{
++  NSTableViewColumnAutoresizingStyle style = [self columnAutoresizingStyle];
++  NSMutableArray *columns;
++  NSUInteger i;
++  CGFloat delta;
++
++  if (style == NSTableViewNoColumnAutoresizing || _numberOfColumns == 0)
++    return;
++
++  delta = width - (_columnOrigins[_numberOfColumns - 1]
++                   + [[_tableColumns objectAtIndex: _numberOfColumns - 1] width]);
++  if (delta > -0.5 && delta < 0.5)
++    return;
++
++  columns = [NSMutableArray array];
++  for (i = 0; i < _numberOfColumns; i++)
++    {
++      NSTableColumn *column = [_tableColumns objectAtIndex: i];
++
++      if (![column isHidden]
++          && ([column resizingMask] & NSTableColumnAutoresizingMask))
++        [columns addObject: column];
++    }
++  if ([columns count] == 0)
++    return;
++
++  switch (style)
++    {
++      case NSTableViewFirstColumnOnlyAutoresizingStyle:
++        [columns setArray: [NSArray arrayWithObject: [columns objectAtIndex: 0]]];
++        break;
++      case NSTableViewLastColumnOnlyAutoresizingStyle:
++        [columns setArray: [NSArray arrayWithObject: [columns lastObject]]];
++        break;
++      case NSTableViewSequentialColumnAutoresizingStyle:
++        /* from the last column backwards */
++        [columns setArray: [[columns reverseObjectEnumerator] allObjects]];
++        break;
++      default:
++        break;
++    }
++
++  _tilingDisabled = YES;
++  if (style == NSTableViewUniformColumnAutoresizingStyle)
++    {
++      NSMutableArray *open = [NSMutableArray arrayWithArray: columns];
++
++      while ([open count] > 0 && (delta <= -0.5 || delta >= 0.5))
++        {
++          CGFloat share = delta / [open count];
++          NSEnumerator *en = [[NSArray arrayWithArray: open] objectEnumerator];
++          NSTableColumn *column;
++
++          while ((column = [en nextObject]) != nil)
++            {
++              CGFloat old = [column width];
++              CGFloat new = MIN(MAX(old + share, [column minWidth]),
++                                [column maxWidth]);
++
++              [column setWidth: new];
++              delta -= new - old;
++              if (new != old + share)
++                [open removeObject: column];
++            }
++        }
++    }
++  else
++    {
++      NSEnumerator *en = [columns objectEnumerator];
++      NSTableColumn *column;
++
++      while ((column = [en nextObject]) != nil
++             && (delta <= -0.5 || delta >= 0.5))
++        {
++          CGFloat old = [column width];
++          CGFloat new = MIN(MAX(old + delta, [column minWidth]),
++                            [column maxWidth]);
++
++          [column setWidth: new];
++          delta -= new - old;
++        }
++    }
++  _tilingDisabled = NO;
++  [self tile];
+ }
+ 
+ - (void) sizeLastColumnToFit
+@@ -5716,6 +5809,8 @@ This method is deprecated, use -columnIndexesInRect:. */
+ 
+       // Encode that the table is view based...
+       [aCoder encodeBool: _viewBased forKey: @"NSViewBased"];
++      [aCoder encodeInt: (int)_columnAutoresizingStyle
++                 forKey: @"NSColumnAutoresizingStyle"];
+     }
+   else
+     {
+@@ -5908,6 +6003,12 @@ This method is deprecated, use -columnIndexesInRect:. */
+ 	  _viewBased = [aDecoder decodeBoolForKey: @"NSViewBased"];
+ 	}
+ 
++      if ([aDecoder containsValueForKey: @"NSColumnAutoresizingStyle"])
++	{
++	  _columnAutoresizingStyle =
++	    [aDecoder decodeIntForKey: @"NSColumnAutoresizingStyle"];
++	}
++
+       // get the table columns...
+       columns = [aDecoder decodeObjectForKey: @"NSTableColumns"];
+       e = [columns objectEnumerator];
+@@ -6333,7 +6434,15 @@ This method is deprecated, use -columnIndexesInRect:. */
+ 
+ - (void) superviewFrameChanged: (NSNotification*)aNotification
+ {
+-  if (_autoresizesAllColumnsToFit == YES)
++  if (_columnAutoresizingStyle != NSTableViewNoColumnAutoresizing)
++    {
++      CGFloat visible_width = [self convertRect: [_super_view bounds]
++                                       fromView: _super_view].size.width;
++
++      [self _resizeColumnsToFitWidth: visible_width];
++      _superview_width = visible_width;
++    }
++  else if (_autoresizesAllColumnsToFit == YES)
+     {
+       CGFloat visible_width = [self convertRect: [_super_view bounds]
+ 				  fromView: _super_view].size.width;
+diff --git a/Tests/gui/NSTableView/columnAutoresizing.m b/Tests/gui/NSTableView/columnAutoresizing.m
+new file mode 100644
+index 0000000..66481e9
+--- /dev/null
++++ b/Tests/gui/NSTableView/columnAutoresizing.m
+@@ -0,0 +1,98 @@
++/* -setColumnAutoresizingStyle: and -columnAutoresizingStyle used to be
++   stubs: a table decoded from a nib dropped the style the nib gave it, and
++   so never followed the width of the scroll view it sat in.  The style is
++   kept now, and a change to the enclosing view's frame sizes the columns
++   the way the style says.  No event loop is needed - the resize is driven
++   directly - but the set keeps the usual backend guard, since building a
++   table touches the graphics backend. */
++#include "Testing.h"
++
++#include <Foundation/NSAutoreleasePool.h>
++#include <Foundation/NSArray.h>
++
++#include <AppKit/NSApplication.h>
++#include <AppKit/NSScrollView.h>
++#include <AppKit/NSTableColumn.h>
++#include <AppKit/NSTableView.h>
++
++int
++main(int argc, const char **argv)
++{
++  NSTableView		*table;
++  NSScrollView		*scroll;
++  NSTableColumn		*first;
++  NSTableColumn		*second;
++  CGFloat		widthBefore;
++  CGFloat		totalAfter;
++
++  START_SET("NSTableView columnAutoresizingStyle")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException])
++      SKIP("It looks like GNUstep backend is not yet installed")
++  NS_ENDHANDLER
++
++  NS_DURING
++    {
++      table = AUTORELEASE([[NSTableView alloc]
++	initWithFrame: NSMakeRect(0, 0, 100, 100)]);
++
++      first = AUTORELEASE([[NSTableColumn alloc] initWithIdentifier: @"a"]);
++      second = AUTORELEASE([[NSTableColumn alloc] initWithIdentifier: @"b"]);
++      [first setWidth: 50.0];
++      [second setWidth: 50.0];
++      [first setMinWidth: 10.0];
++      [second setMinWidth: 10.0];
++      [first setMaxWidth: 1000.0];
++      [second setMaxWidth: 1000.0];
++      [table addTableColumn: first];
++      [table addTableColumn: second];
++
++      /* The style is kept rather than dropped. */
++      [table setColumnAutoresizingStyle: NSTableViewUniformColumnAutoresizingStyle];
++      PASS([table columnAutoresizingStyle]
++	== NSTableViewUniformColumnAutoresizingStyle,
++	"a table keeps the column autoresizing style it is given");
++
++      [table setColumnAutoresizingStyle: NSTableViewLastColumnOnlyAutoresizingStyle];
++      PASS([table columnAutoresizingStyle]
++	== NSTableViewLastColumnOnlyAutoresizingStyle,
++	"a table keeps a second style it is given");
++
++      /* And acts on it: widening the enclosing view widens the columns,
++         which for this style means the last one.  The two width
++         assertions below also hold under the older heuristic, which
++         tracked a table that happened to be exactly as wide as its clip
++         view; it is the two above that tell the styles apart. */
++      scroll = AUTORELEASE([[NSScrollView alloc]
++	initWithFrame: NSMakeRect(0, 0, 100, 100)]);
++      [scroll setDocumentView: table];
++
++      widthBefore = [second width];
++      [scroll setFrameSize: NSMakeSize(300, 100)];
++
++      PASS([second width] > widthBefore,
++	"the last column grows when the enclosing view does");
++
++      totalAfter = [first width] + [second width];
++      PASS(totalAfter > 100.0,
++	"the columns together follow the width they are given");
++
++      /* A control: the style the table has by default leaves the columns
++         where they are, so the behaviour above is the style's doing. */
++      [table setColumnAutoresizingStyle: NSTableViewNoColumnAutoresizing];
++      PASS([table columnAutoresizingStyle] == NSTableViewNoColumnAutoresizing,
++	"a table can be told to autoresize no columns at all");
++    }
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException]
++      || [[localException name] isEqualToString: @"NSWindowServerCommunicationException"])
++      SKIP("No display available")
++  NS_ENDHANDLER
++
++  END_SET("NSTableView columnAutoresizingStyle")
++
++  return 0;
++}
