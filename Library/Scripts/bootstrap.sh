@@ -199,6 +199,37 @@ case "$OS_ID" in
     else
       echo "All required packages are already installed."
     fi
+
+    # clang 23.1.5 (MSYS2, since the 11-22 rebuild of the core system) builds
+    # a libs-base whose gdnc crashes on start: the NSLog in -[NSBundle
+    # initWithPath:] gets a garbage format string, so on Windows every
+    # distributed notification fails with "unable to contact GDNC server".
+    # The core system built with clang 22.1.8 ran fine, so the LLVM packages
+    # are put back to that version until a newer one is shown to work.
+    LLVM_PIN="22.1.8-3"
+    pin_urls=""
+    for pkg in clang clang-libs lld llvm-libs; do
+      if [ "$(pacman -Q "mingw-w64-ucrt-x86_64-$pkg" 2>/dev/null | cut -d' ' -f2)" != "$LLVM_PIN" ]; then
+        pin_urls="$pin_urls https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-$pkg-$LLVM_PIN-any.pkg.tar.zst"
+      fi
+    done
+    if [ -n "$pin_urls" ]; then
+      echo "Pinning LLVM to $LLVM_PIN"
+      attempt=1
+      until pacman -U --noconfirm $pin_urls; do
+        if [ "$attempt" -ge 3 ]; then
+          echo "pinning LLVM failed $attempt times; giving up."
+          exit 1
+        fi
+        rm -f "$(pacman-conf CacheDir)"/*.part
+        sleep $((attempt * 15))
+        attempt=$((attempt + 1))
+      done
+    fi
+    # Later installs must not upgrade them again.
+    grep -q '^IgnorePkg.*mingw-w64-ucrt-x86_64-clang' /etc/pacman.conf ||
+      echo "IgnorePkg = mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-clang-libs mingw-w64-ucrt-x86_64-lld mingw-w64-ucrt-x86_64-llvm-libs" >> /etc/pacman.conf
+    clang --version | head -1
     ;;
 
   void)
