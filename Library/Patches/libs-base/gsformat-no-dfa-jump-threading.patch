@@ -1,0 +1,17 @@
+diff --git a/Source/Makefile.preamble b/Source/Makefile.preamble
+index af2f0b97a..a7c303ec5 100644
+--- a/Source/Makefile.preamble
++++ b/Source/Makefile.preamble
+@@ -94,3 +94,12 @@ ADDITIONAL_INSTALL_DIRS = $(GNUSTEP_HEADERS)/Foundation \
+ HEADER_DIR_BASE = ../Headers/GNUstepBase
+ HEADER_DIR_FND = ../Headers/Foundation
+ 
++
++# clang 23 runs the DFA jump threading pass by default, and it drops the
++# address of a label from the computed goto tables of GSPrivateFormat: the
++# entry for 'u' becomes 1, so any format with %u jumps to address 1 (gdnc
++# crashed on start this way).  The pass is switched off for this file where
++# the compiler knows the option.
++ifneq ($(shell echo 'int x;' | $(CC) -x c -c -o /dev/null -mllvm -enable-dfa-jump-thread=false - 2>/dev/null && echo yes),)
++GSFormat.m_FILE_FLAGS += -mllvm -enable-dfa-jump-thread=false
++endif
