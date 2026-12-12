@@ -73,3 +73,9 @@ libsqlite3-dev
 xdotool
 net-tools
 libasound2-dev
+# libs-gui links GSspell against aspell only if its headers and library are
+# there at configure time; without them GSspell has no dictionary and every
+# Check Spelling fails. aspell-en provides the en dictionary that GSspell
+# vends as English and AmericanEnglish.
+libaspell-dev
+aspell-en
