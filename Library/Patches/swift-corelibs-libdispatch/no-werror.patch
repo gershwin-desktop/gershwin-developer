@@ -1,0 +1,13 @@
+--- a/cmake/modules/DispatchCompilerWarnings.cmake
++++ b/cmake/modules/DispatchCompilerWarnings.cmake
+@@ -6,7 +6,9 @@
+   # so that we can use __popcnt64
+   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fms-extensions>)
+ else()
+-  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Werror>)
++  # Gershwin builds this library, it does not develop it: a warning that
++  # a newer compiler adds must not stop the build of the whole desktop.
++  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Wno-error>)
+   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Wall>)
+   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Wextra>)
+ 
