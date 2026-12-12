@@ -20,5 +20,5 @@ bundle now leaves out every language the installed bundle already vends,
 read from its own info dictionary instead of a hard-coded `AmericanEnglish`,
 so no language is vended twice.
 
-Requires aspell at configure time (`libaspell-dev`) and an English
-dictionary (`aspell-en`), both in `Library/OSSupport/debian.txt`.
+Requires aspell at configure time and an English dictionary, both in every
+`Library/OSSupport` list (`libaspell-dev` and `aspell-en` on Debian).

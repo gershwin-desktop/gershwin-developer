@@ -49,3 +49,5 @@ squashfs-tools-ng
 squashfs-tools-ng-devel
 glu-devel 
 alsa-lib-devel
+aspell-devel
+aspell-en
