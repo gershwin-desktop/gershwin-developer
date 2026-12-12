@@ -1,0 +1,49 @@
+Lay the localization's InfoPlist.strings over -localizedInfoDictionary, as
+OS X does, so an application's name can be translated (menu bar, Info panel).
+GNUstep only looked for a localized Info-gnustep.plist, which the bundle's
+own non-localized one always shadows.
+
+--- a/Source/NSBundle.m
++++ b/Source/NSBundle.m
+@@ -2899,6 +2899,41 @@
+     {
+       dict = [self infoDictionary];
+     }
++  /* As on OS X, the keys in the localization's InfoPlist.strings replace
++   * those of the info dictionary: that is where an application keeps its
++   * name in each language, for the menu bar and the Info panel.  A localized
++   * copy of the whole Info-gnustep.plist is never found, since the bundle's
++   * own one, outside every .lproj, comes first. */
++  path = [self pathForResource: @"InfoPlist"
++                        ofType: @"strings"
++                   inDirectory: nil
++               forLocalization: locale];
++  if (path != nil)
++    {
++      NSString *text = [NSString stringWithContentsOfFile: path];
++      NSDictionary *strings = nil;
++
++      NS_DURING
++        {
++          strings = [text propertyListFromStringsFileFormat];
++        }
++      NS_HANDLER
++        {
++          strings = nil;
++        }
++      NS_ENDHANDLER
++      if ([strings isKindOfClass: [NSDictionary class]] && [strings count] > 0)
++        {
++          NSMutableDictionary *merged = [[dict mutableCopy] autorelease];
++
++          if (merged == nil)
++            {
++              merged = [NSMutableDictionary dictionary];
++            }
++          [merged addEntriesFromDictionary: strings];
++          dict = merged;
++        }
++    }
+   return dict;
+ }
+ 
