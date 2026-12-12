@@ -127,6 +127,7 @@
 - (void)addWindow:(NSWindow *)win depth:(int)depth into:(NSMutableArray *)items;
 - (void)addView:(NSView *)view depth:(int)depth into:(NSMutableArray *)items;
 - (void)addToolbarOfWindow:(NSWindow *)win depth:(int)depth into:(NSMutableArray *)items;
+- (void)addItemsOfMenuView:(NSMenuView *)menuView depth:(int)depth into:(NSMutableArray *)items;
 - (NSString *)selectTabItemOnMainThread:(NSTabViewItem *)item;
 - (NSString *)objectIDForObject:(id)obj;
 - (id)objectForID:(NSString *)objID;
@@ -1311,6 +1312,13 @@ static NSString *ShortcutForItem(NSMenuItem *item)
                           (tag != 0) ? @"high" : @"low",
                           nil]];
 
+      if ([view isKindOfClass: [NSMenuView class]])
+        {
+          /* The items of an open menu - a context menu, a pop-up's list, one
+           * of their submenus - are drawn by the menu view, not subviews. */
+          [self addItemsOfMenuView: (NSMenuView *)view depth: depth + 1 into: items];
+        }
+
       if ([view isKindOfClass: [NSTableView class]])
         {
           /* Table rows are not subviews, so they never appear in a plain
@@ -1457,6 +1465,55 @@ static NSString *ShortcutForItem(NSMenuItem *item)
         nil]];
       [self addView: view depth: depth + 1 into: items];
     }
+}
+
+/* One row per item of a menu on screen, at the item's place, so `click
+ * menuitem "Label"` presses on it with the real pointer as a user would.
+ * Dispatching the item in-process instead would skip the menu's own
+ * tracking, and with it the state a real choice runs in: no window of the
+ * application is key while a context menu is open.  Separators are left
+ * out; a menu not on screen (the main menu shown by Menu.app, a closed
+ * context menu) adds nothing. */
+- (void)addItemsOfMenuView:(NSMenuView *)menuView depth:(int)depth into:(NSMutableArray *)items
+{
+  @try
+    {
+      NSWindow *w = [menuView window];
+      NSMenu *menu = [menuView menu];
+      NSInteger count = [menu numberOfItems];
+
+      if (w == nil || [w isVisible] == NO || menu == nil)
+        {
+          return;
+        }
+      for (NSInteger i = 0; i < count; i++)
+        {
+          NSMenuItem *item = (NSMenuItem *)[menu itemAtIndex: i];
+
+          if ([item isSeparatorItem])
+            {
+              continue;
+            }
+
+          NSRect rect = [menuView rectOfItemAtIndex: i];
+          NSRect screenRect = [w convertRectToScreen: [menuView convertRect: rect toView: nil]];
+
+          [items addObject: [NSArray arrayWithObjects:
+                              [NSNumber numberWithInt: depth],
+                              @"NSMenuItem",
+                              [item title] ?: @"",
+                              [NSNumber numberWithInt: (int)[item tag]],
+                              NSStringFromRect(rect),
+                              NSStringFromRect(screenRect),
+                              @"0",
+                              [NSNumber numberWithInt: [item isEnabled] ? 1 : 0],
+                              [NSString stringWithFormat: @"menuitem:%p:%ld", menuView, (long)i],
+                              [w title] ?: @"",
+                              @"medium",
+                              nil]];
+        }
+    }
+  @catch (NSException *e) { }
 }
 
 /* Emit one tree entry per table row (first-column text + on-screen rect) so

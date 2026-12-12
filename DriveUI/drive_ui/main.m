@@ -206,6 +206,7 @@ static NSArray *MatchingRows(int pid, NSArray *rows, NSString *wantClass,
                              NSString *wantText, NSNumber *wantTag,
                              NSString *wantWindow, BOOL wantVisible);
 static NSArray *PickRow(NSArray *rows, int index);
+static BOOL TitleIsExactly(int pid, NSString *title, NSString *segOrEnglish);
 
 static void PrintMatching(int pid, NSString *out, NSString *wantClass,
                           NSString *wantText, NSNumber *wantTag,
@@ -230,6 +231,19 @@ static NSArray *ResolveRow(int pid, NSArray *rows, NSString *wantClass,
   if (!wantText && !wantTag && !wantWindow) return nil;
   NSArray *matches = MatchingRows(pid, rows, wantClass, wantText, wantTag,
                                   wantWindow, wantVisible);
+  /* Text matches by substring, so "Label" also finds an item named
+   * "Compress Labelled.txt" that may come first.  Without an index, a row
+   * carrying exactly that text is the one meant. */
+  if (wantText && index < 0)
+    {
+      for (NSArray *f in matches)
+        {
+          if (TitleIsExactly(pid, [f objectAtIndex: 2], wantText))
+            {
+              return f;
+            }
+        }
+    }
   return PickRow(matches, index);
 }
 
@@ -268,6 +282,18 @@ static BOOL TitleMatches(int pid, NSString *title, NSString *segOrEnglish)
       [title rangeOfString: localized options: NSCaseInsensitiveSearch].location != NSNotFound)
     return YES;
   return NO;
+}
+
+/* Whole-title variant of TitleMatches. */
+static BOOL TitleIsExactly(int pid, NSString *title, NSString *segOrEnglish)
+{
+  if ([title caseInsensitiveCompare: segOrEnglish] == NSOrderedSame)
+    {
+      return YES;
+    }
+  NSString *localized = LocalizeString(pid, segOrEnglish);
+  return ![localized isEqualToString: segOrEnglish]
+    && [title caseInsensitiveCompare: localized] == NSOrderedSame;
 }
 
 /* Node in the menu-title trie built from the `menu` tree, so a slash-separated
@@ -707,7 +733,8 @@ int main(int argc, const char *argv[])
       else if ([a isEqualToString: @"--window"] && i + 1 < [args count]) wantWindow = [args objectAtIndex: ++i];
       else if ([a isEqualToString: @"--index"] && i + 1 < [args count]) wantIndex = atoi([(NSString *)[args objectAtIndex: ++i] UTF8String]);
       else if ([a isEqualToString: @"--visible"]) wantVisible = YES;
-      else if ([a hasPrefix: @"objc:"] || [a hasPrefix: @"row:"]) idArg = a;
+      else if ([a hasPrefix: @"objc:"] || [a hasPrefix: @"row:"]
+               || [a hasPrefix: @"menuitem:"]) idArg = a;
     }
 
   if ([command isEqualToString: @"get_full_tree"])

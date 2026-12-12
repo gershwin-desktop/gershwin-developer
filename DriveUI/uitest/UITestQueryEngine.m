@@ -620,6 +620,7 @@ static void SetErr(NSString **err, NSString *m)
   NSString *out = [self runCollect: argv error: err];
   if (!out) return nil;
   NSString *cls = UITestRoleClassName(role);
+  NSString *firstMatch = nil;
   for (NSArray *f in DriveUIParseTree(out))
     {
       if ([f count] < 9) continue;
@@ -628,7 +629,20 @@ static void SetErr(NSString **err, NSString *m)
       if (title && ![self title: [f objectAtIndex: 2] matches: title]) continue;
       if (windowTitle && [f count] > 9
           && ![self title: [f objectAtIndex: 9] matches: windowTitle]) continue;
-      return [f objectAtIndex: 8];
+      /* Titles match by substring, so "Label" also finds "Compress
+       * Labelled.txt"; a widget carrying exactly the title is the one meant. */
+      if (title == nil || [self title: [f objectAtIndex: 2] isExactly: title])
+        {
+          return [f objectAtIndex: 8];
+        }
+      if (firstMatch == nil)
+        {
+          firstMatch = [f objectAtIndex: 8];
+        }
+    }
+  if (firstMatch != nil)
+    {
+      return firstMatch;
     }
   SetErr(err, [NSString stringWithFormat: @"no widget matching role/title"]);
   return nil;

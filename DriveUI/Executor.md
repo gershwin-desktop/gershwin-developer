@@ -200,6 +200,31 @@ hover window "Details"
 Moves the pointer over the widget without pressing a button - mouse-over
 effects, tooltips, and hover menus.
 
+### Context menus and their submenus
+
+The items of an open menu - a context menu, a pop-up's list, any submenu
+they show - are widgets of type `menuitem`, placed where they are drawn.
+`rightclick` opens a context menu, `hover` opens a submenu and `click`
+presses on an item with the real pointer, as a user would:
+
+```text
+rightclick "Report.txt" in window "Documents"
+wait until menuitem "Label"
+hover menuitem "Label"
+wait until menuitem "Green"
+click menuitem "Green"
+wait until not exists menuitem "Label"
+```
+
+Choosing the item in-process would skip the menu's own tracking.  While a
+context menu is open no window of the application is key, so a command run
+from it behaves differently from one chosen in the main menu; only a real
+click tests what the user gets.
+
+A title matches any widget whose text contains it, but a widget whose whole
+text is the title is preferred: `menuitem "Label"` picks "Label", not an
+earlier "Compress Labelled.txt".
+
 ### scroll
 
 ```text
