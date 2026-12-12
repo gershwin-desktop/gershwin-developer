@@ -1166,7 +1166,7 @@ int main(int argc, const char *argv[])
           [pool release];
           return 1;
         }
-      unsigned long wid = [X11Support findViewableWindowWithTitle: title];
+      unsigned long wid = [X11Support findApplicationWindowWithTitle: title];
       if (wid == 0)
         {
           fprintf(stderr, "drive_ui: xactivate: no window titled '%s'\n",
@@ -1198,7 +1198,7 @@ int main(int argc, const char *argv[])
           [pool release];
           return 1;
         }
-      unsigned long wid = [X11Support findViewableWindowWithTitle: title];
+      unsigned long wid = [X11Support findApplicationWindowWithTitle: title];
       printf("%d\n", (wid != 0 && [X11Support isWindowActive: wid]) ? 1 : 0);
       [pool release];
       return 0;
