@@ -94,6 +94,9 @@
 // Like findWindowWithTitle: but also matches viewable non-application windows
 // (e.g. the desktop); used when activating a window to switch focus.
 + (unsigned long)findViewableWindowWithTitle:(NSString *)title;
+// The window manager's client window (_NET_CLIENT_LIST) with that title,
+// never the frame around it, which carries the same title.
++ (unsigned long)findApplicationWindowWithTitle:(NSString *)title;
 
 // True if a windowInfo: dictionary describes a real top-level application
 // window (ICCCM/EWMH filter used by the whole-display scans).

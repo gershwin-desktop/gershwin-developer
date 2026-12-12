@@ -555,6 +555,55 @@ static void SendKey(Display *d, Window w, KeyCode code,
     return 0;
 }
 
+/* Like findViewableWindowWithTitle:, but only a window the window manager
+ * lists in _NET_CLIENT_LIST, the windows _NET_ACTIVE_WINDOW can name. The
+ * window manager reparents an application's window into a frame and copies
+ * the window's title onto that frame, so a scan of the root's children finds
+ * the frame: it can be activated, but it is never the active window. */
++ (unsigned long)findApplicationWindowWithTitle:(NSString *)title {
+    if (title == nil || [title length] == 0) {
+        return 0;
+    }
+    Display *d = [self display];
+    if (!d) {
+        return 0;
+    }
+    Atom clientList = XInternAtom(d, "_NET_CLIENT_LIST", True);
+    if (clientList == None) {
+        return 0;
+    }
+    Atom actualType;
+    int actualFormat;
+    unsigned long nitems, bytesAfter;
+    unsigned char *prop = NULL;
+    if (XGetWindowProperty(d, DefaultRootWindow(d), clientList, 0, 4096, False,
+                           XA_WINDOW, &actualType, &actualFormat, &nitems,
+                           &bytesAfter, &prop) != Success || !prop) {
+        if (prop) {
+            XFree(prop);
+        }
+        return 0;
+    }
+    Window *clients = (Window *)prop;
+    unsigned long found = 0;
+    for (unsigned long i = 0; i < nitems && found == 0; i++) {
+        NSDictionary *info = [self windowInfo: (unsigned long)clients[i]];
+        if (!info) {
+            continue;
+        }
+        if ([[info objectForKey: @"map_state"] intValue] != 2) { /* IsViewable */
+            continue;
+        }
+        NSString *t = [info objectForKey: @"title"] ?: @"";
+        if ([t rangeOfString: title options: NSCaseInsensitiveSearch].location
+              != NSNotFound) {
+            found = (unsigned long)clients[i];
+        }
+    }
+    XFree(prop);
+    return found;
+}
+
 + (int)screenHeight {
     Display *d = [self display];
     if (!d) return 0;
