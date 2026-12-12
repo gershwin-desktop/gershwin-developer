@@ -1,10 +1,20 @@
 .NOTPARALLEL:
 
+# The repositories and core libraries with a build target of their own, named
+# after them (see "Granular build targets" below). Defined before .PHONY,
+# which make expands as it reads it.
+REPOSITORY_TARGETS = gershwin-workspace gershwin-systempreferences \
+	gershwin-eau-theme gershwin-terminal gershwin-textedit \
+	gershwin-windowmanager gershwin-components
+
+LIBRARY_TARGETS = swift-corelibs-libdispatch libobjc2 tools-make libs-base \
+	libs-corebase libs-gui libs-back libs-av
+
 # None of these targets produce a file of their own name, so they must never be
 # considered up to date: "make install" rebuilds and reinstalls every time.
 .PHONY: check_root install bootstrap selfupdate checkout system corelibs workspace \
 	systempreferences eau-theme terminal textedit windowmanager components \
-	tooling test uninstall
+	tooling test uninstall $(REPOSITORY_TARGETS) $(LIBRARY_TARGETS)
 
 # On Windows (MSYS2) there is no root: /System lives inside the MSYS2 root and
 # the build runs as the logged-in user, so the check is skipped there.
@@ -40,32 +50,33 @@ system: check_root bootstrap selfupdate checkout
 	@echo "Installing GNUstep System Domain..."
 	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh all
 
-# Granular build targets. Each builds a single component from
-# Library/Sources, assuming the core libraries are already installed
-# (run "make corelibs" first). Useful for per-repo CI.
+# Granular build targets. Each builds and installs one repository from
+# Library/Sources and is named after it, assuming the core libraries are
+# already installed (run "make corelibs" first). Useful for per-repo CI. One
+# rule serves the whole list ($@ is the repository), so adding a repository
+# means adding its name to REPOSITORY_TARGETS at the top and its case in
+# install-system-domain.sh.
 corelibs: check_root
 	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh corelibs
 
-workspace: check_root
-	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh workspace
+$(REPOSITORY_TARGETS): check_root
+	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh $@
 
-systempreferences: check_root
-	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh systempreferences
+# One core library at a time, for working on it once "make corelibs" has
+# installed the rest: built and installed like Software Update does it.
+$(LIBRARY_TARGETS): check_root
+	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh build-repo $@
+	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh install-repo $@
 
-eau-theme: check_root
-	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh eau-theme
-
-terminal: check_root
-	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh terminal
-
-textedit: check_root
-	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh textedit
-
-windowmanager: check_root
-	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh windowmanager
-
-components: check_root
-	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh components
+# The names the repository targets had before; the CI of every repository
+# calls them, so they stay.
+workspace: gershwin-workspace
+systempreferences: gershwin-systempreferences
+eau-theme: gershwin-eau-theme
+terminal: gershwin-terminal
+textedit: gershwin-textedit
+windowmanager: gershwin-windowmanager
+components: gershwin-components
 
 # DriveUI tooling (bundle, drive_ui, run_uitest, uitest_tests harness).
 tooling: check_root

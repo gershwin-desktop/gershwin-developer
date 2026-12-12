@@ -79,23 +79,40 @@ The build is also split into granular targets so a single component can be
 per-component target requires the core libraries to be installed first
 (`make corelibs`). All targets run as root, like `make install`.
 
+Each repository has a target named after it, and each core library one of its
+own:
+
 | Target | Builds |
 | --- | --- |
 | `corelibs` | core libraries (libdispatch, libobjc2, tools-make, libs-base, libs-gui, libs-back) plus gershwin-system, gershwin-assets and the plistupdate hook |
-| `workspace` | gershwin-workspace |
-| `systempreferences` | gershwin-systempreferences |
-| `eau-theme` | gershwin-eau-theme |
-| `terminal` | gershwin-terminal |
-| `textedit` | gershwin-textedit |
-| `windowmanager` | gershwin-windowmanager |
-| `components` | gershwin-components (Menu, DirectoryServices, LoginWindow, …) |
+| `gershwin-workspace` | gershwin-workspace (and gershwin-systempreferences first, whose PreferencePanes framework it links) |
+| `gershwin-systempreferences` | gershwin-systempreferences |
+| `gershwin-eau-theme` | gershwin-eau-theme |
+| `gershwin-terminal` | gershwin-terminal |
+| `gershwin-textedit` | gershwin-textedit |
+| `gershwin-windowmanager` | gershwin-windowmanager |
+| `gershwin-components` | gershwin-components (Menu, DirectoryServices, LoginWindow, ...) |
+| `swift-corelibs-libdispatch`, `libobjc2`, `tools-make`, `libs-base`, `libs-corebase`, `libs-gui`, `libs-back`, `libs-av` | that one library, once `corelibs` has installed the others |
+| `tooling` | the DriveUI UI test tooling |
+| `test` | the DriveUI tooling, then the UI test suite on a virtual display |
+
+The repository targets also answer to their earlier names without the
+`gershwin-` prefix (`workspace`, `systempreferences`, `eau-theme`, `terminal`,
+`textedit`, `windowmanager`, `components`), which the CI of the repositories
+uses.
 
 For example, build the core libraries once and then just (re)build the workspace:
 
 ```
 cd /Developer
 make corelibs
-make workspace
+make gershwin-workspace
+```
+
+Or rebuild libs-gui alone after changing it:
+
+```
+make libs-gui
 ```
 
 ## Building on Windows

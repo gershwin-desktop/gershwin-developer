@@ -859,6 +859,15 @@ install_one_repo() {
 # end-to-end System Domain install in the exact same order.  "build-repo"/
 # "install-repo" additionally let a caller drive one repository at a time.
 TARGET="${1:-all}"
+# The Makefile names its targets after the repositories (make
+# gershwin-workspace); the short names below are what they had before and are
+# still accepted.
+case "$TARGET" in
+  gershwin-workspace|gershwin-systempreferences|gershwin-eau-theme|\
+  gershwin-terminal|gershwin-textedit|gershwin-windowmanager|gershwin-components)
+    TARGET="${TARGET#gershwin-}"
+    ;;
+esac
 case "$TARGET" in
   build-repo)
     build_one_repo "$2"
@@ -929,7 +938,8 @@ case "$TARGET" in
     ;;
   *)
     echo "Unknown target: $TARGET"
-    echo "Valid targets: corelibs workspace systempreferences eau-theme terminal textedit windowmanager components tooling test all"
+    echo "Valid targets: corelibs gershwin-workspace gershwin-systempreferences gershwin-eau-theme gershwin-terminal gershwin-textedit gershwin-windowmanager gershwin-components tooling test all"
+    echo "(each gershwin-<name> also as <name>)"
     echo "Or: build-repo <name> / install-repo <name> for one repository from Library/Repositories.plist"
     exit 1
     ;;
