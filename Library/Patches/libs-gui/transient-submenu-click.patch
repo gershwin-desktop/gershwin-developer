@@ -1,0 +1,68 @@
+diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
+--- a/Source/NSMenuView.m
++++ b/Source/NSMenuView.m
+@@ -1564,8 +1564,15 @@
+   return YES;
+ }
+ 
++/* A transient menu ignores the release of the click that opened it, so the
++ * menu stays up after a right click.  Tracking moves into a submenu, or back
++ * to an ancestor, by calling this method on that menu's view; finishOnMouseUp
++ * hands over whether the session would already end on the next mouse up.
++ * Without it every transient submenu ignored one more release, and the first
++ * click on one of its items did nothing. */
+ - (BOOL) _trackWithEvent: (NSEvent*)event
+         startingMenuView: (NSMenuView*)mainWindowMenuView
++         finishOnMouseUp: (BOOL)finishOnMouseUp
+ {
+   NSUInteger eventMask = NSPeriodicMask;
+   NSDate *theDistantFuture = [NSDate distantFuture];
+@@ -1631,7 +1638,7 @@
+   if ([self isHorizontal] == YES ||
+       // Or if menu is transient (context/popup menu) -- keep open after
+       // the initial right-click release for click-to-dismiss behavior.
+-      [[self menu] isTransient] ||
++      ([[self menu] isTransient] && !finishOnMouseUp) ||
+       /* Or to mimic Mac OS X behavior for pop up menus. If the user
+ 	 presses the mouse button over a pop up button and then drags the mouse
+ 	 over the menu, the menu is closed when the user releases the mouse. On
+@@ -1759,7 +1766,8 @@
+ 
+                   subMenuResult
+                     = [[self attachedMenuView] _trackWithEvent: original
+-                                              startingMenuView: mainWindowMenuView];
++                                              startingMenuView: mainWindowMenuView
++                                               finishOnMouseUp: shouldFinish];
+                   if (subMenuResult
+                     && wasTransient == [_attachedMenu isTransient])
+                     {
+@@ -1806,7 +1814,8 @@
+                   
+                   candidateMenuResult = [[candidateMenu menuRepresentation]
+                                           _trackWithEvent: original
+-                                          startingMenuView: mainWindowMenuView];
++                                          startingMenuView: mainWindowMenuView
++                                           finishOnMouseUp: shouldFinish];
+                   return candidateMenuResult;
+                 }
+ 
+@@ -1843,7 +1852,8 @@
+ 		              [self setHighlightedItemIndex: -1];
+ 		              return [mainWindowMenuView
+                                        _trackWithEvent: original
+-                                       startingMenuView: mainWindowMenuView];
++                                       startingMenuView: mainWindowMenuView
++                                        finishOnMouseUp: shouldFinish];
+                             }
+ 		        }
+                     }
+@@ -2025,7 +2035,8 @@
+   [_window _captureMouse: self];
+   NS_DURING
+     result = [self _trackWithEvent: event
+-                  startingMenuView: mainWindowMenuView];
++                  startingMenuView: mainWindowMenuView
++                   finishOnMouseUp: NO];
+   NS_HANDLER
+     [_window _releaseMouse: self];
+     [localException raise];
