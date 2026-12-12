@@ -1,0 +1,17 @@
+diff --git a/Source/NSFontPanel.m b/Source/NSFontPanel.m
+index 5f531e9..9db0d3a 100644
+--- a/Source/NSFontPanel.m
++++ b/Source/NSFontPanel.m
+@@ -946,6 +946,12 @@ autoresize(CGFloat oldContainerSize, CGFloat newContainerSize,
+   // The set button has been pushed
+   NSFontManager *fm = [NSFontManager sharedFontManager];
+ 
++  /* A size typed into the size field leaves its field editor the panel's
++   * first responder, and changeFont: travels the key window's responder
++   * chain first: the field editor took the change and the document never
++   * saw it.  Ending the editing here keeps the typed size and lets the
++   * change reach the main window. */
++  [self makeFirstResponder: self];
+   [fm modifyFontViaPanel: self];
+ }
+ 
