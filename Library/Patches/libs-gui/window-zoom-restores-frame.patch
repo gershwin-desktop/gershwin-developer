@@ -1,0 +1,55 @@
+diff --git a/Source/NSWindow.m b/Source/NSWindow.m
+index 571a5209c..fe54d41a0 100644
+--- a/Source/NSWindow.m
++++ b/Source/NSWindow.m
+@@ -100,6 +100,7 @@
+ #import "GSAutoLayoutEngine.h"
+ #import "NSToolbarFrameworkPrivate.h"
+ #import "NSViewPrivate.h"
++#import <objc/runtime.h>
+ #import "NSWindowPrivate.h"
+ 
+ #define GSI_ARRAY_TYPES 0
+@@ -5730,6 +5731,9 @@ current key view.<br />
+    windowShouldZoom:toFrame: to determine if the window should
+    be allowed to zoom to full screen.
+ */
++/* The frame a window had before -zoom: gave it the standard frame */
++static char GSZoomUserFrameKey;
++
+ - (void) zoom: (id)sender
+ {
+   NSRect maxRect = [[self screen] visibleFrame];
+@@ -5751,8 +5755,18 @@ current key view.<br />
+     && (fabs(NSMinX(maxRect) - NSMinX(_frame)) < DIST)
+     && (fabs(NSMinY(maxRect) - NSMinY(_frame)) < DIST))
+     {
+-      // Already in zoomed mode, reset user frame, if stored
+-      if (_autosaveName != nil)
++      // Already in zoomed mode: back to the frame the window had before
++      NSValue *userFrame = objc_getAssociatedObject(self, &GSZoomUserFrameKey);
++
++      if (userFrame != nil)
++        {
++          NSRect frame = [userFrame rectValue];
++
++          objc_setAssociatedObject(self, &GSZoomUserFrameKey, nil,
++                                   OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++          [self setFrame: frame display: YES];
++        }
++      else if (_autosaveName != nil)
+         {
+           [self setFrameUsingName: _autosaveName];
+         }
+@@ -5779,6 +5793,11 @@ current key view.<br />
+       [self saveFrameUsingName: _autosaveName];
+     }
+ 
++  /* Remembered for the next zoom, which gives the window this frame back
++     also when it has no autosave name. */
++  objc_setAssociatedObject(self, &GSZoomUserFrameKey,
++                           [NSValue valueWithRect: _frame],
++                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+   [self setFrame: maxRect display: YES];
+ }
+ 
