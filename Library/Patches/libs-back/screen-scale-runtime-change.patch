@@ -1,0 +1,82 @@
+diff --git a/Headers/x11/XGServerWindow.h b/Headers/x11/XGServerWindow.h
+index e5b1c64..f68f1c0 100644
+--- a/Headers/x11/XGServerWindow.h
++++ b/Headers/x11/XGServerWindow.h
+@@ -149,6 +149,8 @@ typedef struct _gswindow_device_t {
+ /* The pointer is at root coordinates x, y: give it the cursor size of the
+    monitor there. */
+ - (void) _pointerMovedToRootX: (int)x y: (int)y;
++/* Follow changes of the GSScaleFactor default with the cursor size. */
++- (void) _watchScaleFactorDefault;
+ 
+ - (int) _wm_state: (Window) win;
+ - (BOOL) _ewmh_isHidden: (Window) win;
+diff --git a/Source/x11/XGServer.m b/Source/x11/XGServer.m
+index dda465b..cb72dc0 100644
+--- a/Source/x11/XGServer.m
++++ b/Source/x11/XGServer.m
+@@ -556,6 +556,7 @@ static NSString	*startupID = nil;
+    * being queued after the X events that follow it.
+    */
+   [self initializeMouse];
++  [self _watchScaleFactorDefault];
+   return self;
+ }
+ 
+diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
+index 1ba02e5..6be55d9 100644
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -136,6 +136,7 @@ static BOOL		monitorKeysValid = NO;
+ static unsigned		monitorKeyCount = 0;
+ static NSRect		*monitorFrames = NULL;
+ static int		*monitorKeys = NULL;
++static float		scaleFactorDefault = 0.0;	/* 0: GSScaleFactor unset */
+ 
+ static const struct {
+   int		style;
+@@ -4429,6 +4430,44 @@ static BOOL   cursor_hidden = NO;
+   pointerFactorKey = -1;
+ }
+ 
++static float
++currentScaleFactorDefault(void)
++{
++  return [[NSUserDefaults standardUserDefaults] floatForKey: @"GSScaleFactor"];
++}
++
++- (void) _watchScaleFactorDefault
++{
++  scaleFactorDefault = currentScaleFactorDefault();
++  [[NSNotificationCenter defaultCenter]
++    addObserver: self
++       selector: @selector(_scaleFactorDefaultChanged:)
++	   name: NSUserDefaultsDidChangeNotification
++	 object: nil];
++}
++
++/* The monitor factors behind the cursor sizes come from GSScaleFactor while
++   the monitors do not report factors of their own, and are kept until the
++   screens change.  A new GSScaleFactor written while the application runs
++   would otherwise leave the pointer at the old size until it is restarted. */
++- (void) _scaleFactorDefaultChanged: (NSNotification *)notification
++{
++  float	factor = currentScaleFactorDefault();
++
++  if (factor == scaleFactorDefault)
++    {
++      return;
++    }
++  scaleFactorDefault = factor;
++  [self _invalidateCursorFactors];
++  if (!cursor_hidden && currentCursor != None)
++    {
++      [self _DPSsetcursor: [self _cursor: currentCursor
++			    forFactorKey: [self _pointerFactorKey]]
++			 : YES];
++    }
++}
++
+ - (void) _pointerMovedToRootX: (int)x y: (int)y
+ {
+   int	key = [self _factorKeyAtRootX: x y: y];
