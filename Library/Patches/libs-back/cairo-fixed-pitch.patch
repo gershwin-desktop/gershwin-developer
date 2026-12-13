@@ -1,0 +1,18 @@
+--- a/Source/cairo/CairoFontInfo.m
++++ b/Source/cairo/CairoFontInfo.m
+@@ -211,6 +211,15 @@
+   }
+   maximumAdvancement = NSMakeSize(font_extents.max_x_advance, 
+                                   font_extents.max_y_advance);
++
++  /* Text views set tab stops in character widths only for a fixed-pitch
++   * font, and before this every cairo font reported proportional. */
++  {
++    FT_Face ftFace = cairo_ft_scaled_font_lock_face(_scaled);
++
++    isFixedPitch = FT_IS_FIXED_WIDTH(ftFace) ? YES : NO;
++    cairo_ft_scaled_font_unlock_face(_scaled);
++  }
+   fontBBox = NSMakeRect(0, descender, 
+                         maximumAdvancement.width, ascender - descender);
+ /*
