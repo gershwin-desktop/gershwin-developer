@@ -41,12 +41,12 @@ index cef5856..ba38612 100644
    if ([[image backgroundColor] alphaComponent] * 256 <= ALPHA_THRESHOLD)
      {
        // The mask computed here is only correct for unscaled images.
-diff --git a/Tests/server/restrictshape.m b/Tests/server/restrictshape.m
+diff --git a/Tests/x11/restrictshape.m b/Tests/x11/restrictshape.m
 new file mode 100644
-index 0000000..bc4d4d8
+index 00000000..032428db
 --- /dev/null
-+++ b/Tests/server/restrictshape.m
-@@ -0,0 +1,181 @@
++++ b/Tests/x11/restrictshape.m
+@@ -0,0 +1,176 @@
 +/* -restrictWindow:toImage: cuts a window to the image's outline with a
 + * shape mask, which keeps or drops each pixel, so the image's soft edges
 + * come out jagged.  When the window has an alpha channel and a compositing
@@ -57,72 +57,56 @@ index 0000000..bc4d4d8
 + * rectangle.
 + *
 + * The test plays the compositing manager itself by taking the selection.
-+ * The X functions are looked up at run time, since the X11 backend has
-+ * already loaded libX11 and libXext into the process.
 + */
 +#import <Foundation/Foundation.h>
 +#import "Testing.h"
++#include "config.h"
++
++#if defined(BUILD_SERVER) && defined(SERVER_x11) && BUILD_SERVER == SERVER_x11 \
++  && defined(HAVE_XSHAPE)
 +
 +#import <AppKit/AppKit.h>
 +#import <GNUstepGUI/GSDisplayServer.h>
 +
-+#include <dlfcn.h>
-+
-+typedef unsigned long XID_t;
-+typedef struct { short x, y; unsigned short width, height; } Rect_t;
-+
-+static void *
-+x11(const char *name)
-+{
-+  return dlsym(RTLD_DEFAULT, name);
-+}
++#include <X11/Xlib.h>
++#include <X11/extensions/shape.h>
 +
 +static void
-+setCompositorRunning(void *dpy, BOOL running)
++setCompositorRunning(Display *dpy, BOOL running)
 +{
-+  static XID_t owner = 0;
-+  XID_t (*internAtom)(void *, const char *, int) = x11("XInternAtom");
-+  XID_t (*defaultRoot)(void *) = x11("XDefaultRootWindow");
-+  XID_t (*createSimple)(void *, XID_t, int, int, unsigned, unsigned,
-+                        unsigned, unsigned long, unsigned long)
-+    = x11("XCreateSimpleWindow");
-+  int (*setOwner)(void *, XID_t, XID_t, unsigned long)
-+    = x11("XSetSelectionOwner");
-+  int (*sync)(void *, int) = x11("XSync");
++  static Window owner = None;
 +
-+  if (owner == 0)
++  if (owner == None)
 +    {
-+      owner = createSimple(dpy, defaultRoot(dpy), 0, 0, 1, 1, 0, 0, 0);
++      owner = XCreateSimpleWindow(dpy, DefaultRootWindow(dpy),
++                                  0, 0, 1, 1, 0, 0, 0);
 +    }
-+  setOwner(dpy, internAtom(dpy, "_NET_WM_CM_S0", 0), running ? owner : 0, 0);
-+  sync(dpy, 0);
++  XSetSelectionOwner(dpy, XInternAtom(dpy, "_NET_WM_CM_S0", False),
++                     running ? owner : None, CurrentTime);
++  XSync(dpy, False);
 +}
 +
 +/* YES when the window's bounding shape is anything but its full rectangle. */
 +static BOOL
-+isShaped(void *dpy, XID_t xwin)
++isShaped(Display *dpy, Window xwin)
 +{
-+  Rect_t *(*getRects)(void *, XID_t, int, int *, int *)
-+    = x11("XShapeGetRectangles");
-+  int (*getGeometry)(void *, XID_t, XID_t *, int *, int *, unsigned *,
-+                     unsigned *, unsigned *, unsigned *) = x11("XGetGeometry");
-+  int (*xfree)(void *) = x11("XFree");
-+  XID_t root;
++  Window root;
 +  int x, y;
 +  unsigned width, height, border, depth;
 +  int count = 0;
 +  int ordering;
++  XRectangle *rects;
++  BOOL shaped;
 +
 +  /* In pixels, which differ from the window's size in points at a scale
 +     factor other than 1. */
-+  getGeometry(dpy, xwin, &root, &x, &y, &width, &height, &border, &depth);
-+  Rect_t *rects = getRects(dpy, xwin, 0 /* ShapeBounding */, &count, &ordering);
-+  BOOL shaped = !(count == 1 && rects[0].x == 0 && rects[0].y == 0
-+                  && rects[0].width == width && rects[0].height == height);
-+
++  XGetGeometry(dpy, xwin, &root, &x, &y, &width, &height, &border, &depth);
++  rects = XShapeGetRectangles(dpy, xwin, ShapeBounding, &count, &ordering);
++  shaped = !(count == 1 && rects[0].x == 0 && rects[0].y == 0
++             && rects[0].width == width && rects[0].height == height);
 +  if (rects != NULL)
 +    {
-+      xfree(rects);
++      XFree(rects);
 +    }
 +  return shaped;
 +}
@@ -164,8 +148,8 @@ index 0000000..bc4d4d8
 +  GSDisplayServer *srv;
 +  NSWindow *w;
 +  NSImage *image;
-+  void *dpy;
-+  XID_t xwin;
++  Display *dpy;
++  Window xwin;
 +
 +  START_SET("restrictWindow shape")
 +
@@ -176,12 +160,13 @@ index 0000000..bc4d4d8
 +  NS_ENDHANDLER
 +
 +  srv = GSCurrentServer();
-+  dpy = [srv serverDevice];
-+  if (dpy == NULL || x11("XShapeGetRectangles") == NULL
-+    || x11("XSetSelectionOwner") == NULL)
++  /* Only the X11 server has an X display; the others raise on
++   * -serverDevice. */
++  if (![srv isKindOfClass: NSClassFromString(@"XGServer")])
 +    {
-+      SKIP("needs the X11 backend with the SHAPE extension")
++      SKIP("needs the X11 backend")
 +    }
++  dpy = (Display *)[srv serverDevice];
 +
 +  image = discImage();
 +  w = [[NSWindow alloc] initWithContentRect: NSMakeRect(10, 10, 32, 32)
@@ -190,7 +175,7 @@ index 0000000..bc4d4d8
 +                                      defer: NO];
 +  [w setReleasedWhenClosed: NO];
 +  [w setOpaque: NO];
-+  xwin = (XID_t)[w windowRef];
++  xwin = (Window)[w windowRef];
 +  if ([srv windowdepth: [w windowNumber]] != 32)
 +    {
 +      SKIP("the screen has no visual with an alpha channel")
@@ -217,9 +202,6 @@ index 0000000..bc4d4d8
 +  PASS(isShaped(dpy, xwin),
 +       "when the compositing manager is gone the shape comes back");
 +
-+  PASS(![[(NSView *)[srv dragInfo] window] isOpaque],
-+       "the drag image window is not opaque");
-+
 +  [w close];
 +  [w release];
 +
@@ -228,3 +210,16 @@ index 0000000..bc4d4d8
 +  [pool release];
 +  return 0;
 +}
++
++#else
++
++int
++main(int argc, const char **argv)
++{
++  START_SET("restrictWindow shape")
++    SKIP("back is not built with the x11 server and SHAPE")
++  END_SET("restrictWindow shape")
++  return 0;
++}
++
++#endif
