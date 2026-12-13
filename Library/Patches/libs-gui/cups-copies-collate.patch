@@ -1,8 +1,12 @@
 diff --git a/Printing/GSCUPS/GSCUPSPrintOperation.m b/Printing/GSCUPS/GSCUPSPrintOperation.m
-index 20fcd67..6d8b37f 100644
+index 20fcd67..395f21f 100644
 --- a/Printing/GSCUPS/GSCUPSPrintOperation.m
 +++ b/Printing/GSCUPS/GSCUPSPrintOperation.m
-@@ -34,6 +34,7 @@
+@@ -31,9 +31,11 @@
+ #include <config.h>
+ #import <Foundation/NSDebug.h>
+ #import <Foundation/NSDictionary.h>
++#import <Foundation/NSException.h>
  #import <Foundation/NSPathUtilities.h>
  #import <Foundation/NSString.h>
  #import <AppKit/NSGraphicsContext.h>
@@ -10,7 +14,7 @@ index 20fcd67..6d8b37f 100644
  #import <AppKit/NSView.h>
  #import <AppKit/NSPrinter.h>
  #import <AppKit/NSPrintPanel.h>
-@@ -81,15 +82,48 @@
+@@ -81,15 +83,72 @@
  - (BOOL) _deliverSpooledResult
  {
    NSString *name, *status;
@@ -45,6 +49,30 @@ index 20fcd67..6d8b37f 100644
 +          : "separate-documents-uncollated-copies",
 +        num_options, &options);
 +    }
++
++  /* The print panel's PPD choices (resolution, paper source, manual
++     feed), stored as "Option/Choice" under the option's name. */
++  {
++    NSEnumerator *e = [[dict objectForKey: NSPrintJobFeatures]
++                        objectEnumerator];
++    NSString *feature;
++
++    while ((feature = [e nextObject]) != nil)
++      {
++        NSRange slash = [feature rangeOfString: @"/"];
++
++        if (slash.location == NSNotFound)
++          {
++            [NSException raise: NSInvalidArgumentException
++                        format: @"Job feature %@ is not Option/Choice",
++                         feature];
++          }
++        num_options = cupsAddOption(
++          [[feature substringToIndex: slash.location] UTF8String],
++          [[feature substringFromIndex: NSMaxRange(slash)] UTF8String],
++          num_options, &options);
++      }
++  }
 +
 +  job = cupsPrintFile([name UTF8String],
 +                      [_path UTF8String],
