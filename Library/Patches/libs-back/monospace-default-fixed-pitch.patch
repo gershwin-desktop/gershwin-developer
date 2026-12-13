@@ -1,0 +1,62 @@
+--- a/Source/fontconfig/FCFontEnumerator.m
++++ b/Source/fontconfig/FCFontEnumerator.m
+@@ -38,6 +38,7 @@
+ #include <Foundation/NSUserDefaults.h>
+ #include <Foundation/NSBundle.h>
+ #include <Foundation/NSDebug.h>
++#include <Foundation/NSException.h>
+ #include <GNUstepGUI/GSFontInfo.h>
+ #include <AppKit/NSAffineTransform.h>
+ #include <AppKit/NSBezierPath.h>
+@@ -486,25 +487,38 @@
+   return @"Helvetica-Bold";
+ }
+ 
++/* The fixed-pitch default is whatever face the fontconfig configuration
++ * maps the generic monospace family to, so that a system choosing its
++ * monospaced font in fonts.conf gets it in every application instead of a
++ * font from a fixed list of names, which may all be missing.
++ */
+ - (NSString *) defaultFixedPitchFontName
+ {
+-  if ([allFontNames containsObject: @"DejaVuSansMono"])
+-    {
+-      return @"DejaVuSansMono";
+-    }
+-  if ([allFontNames containsObject: @"BitstreamVeraSansMono-Roman"])
+-    {
+-      return @"BitstreamVeraSansMono-Roman";
+-    }
+-  if ([allFontNames containsObject: @"FreeMono"])
++  FcPattern *pat = FcNameParse((const FcChar8 *)"monospace");
++  FcPattern *matchedpat;
++  FcResult result = FcResultMatch;
++  NSArray *fontArray;
++  NSString *name;
++
++  FcConfigSubstitute(NULL, pat, FcMatchPattern);
++  FcDefaultSubstitute(pat);
++  matchedpat = FcFontMatch(NULL, pat, &result);
++  FcPatternDestroy(pat);
++  if (matchedpat == NULL || result != FcResultMatch)
+     {
+-      return @"FreeMono";
++      [NSException raise: NSInternalInconsistencyException
++                  format: @"fontconfig matches no font for monospace"];
+     }
+-  if ([allFontNames containsObject: @"CourierNewPSMT"])
++  fontArray = faFromFc(matchedpat);
++  FcPatternDestroy(matchedpat);
++  name = [fontArray objectAtIndex: 0];
++  if (![allFontNames containsObject: name])
+     {
+-      return @"CourierNewPSMT";
++      [NSException raise: NSInternalInconsistencyException
++                  format: @"fontconfig maps monospace to %@, which is not"
++                          @" among the enumerated fonts", name];
+     }
+-  return @"Courier";
++  return name;
+ }
+ 
+ /**
