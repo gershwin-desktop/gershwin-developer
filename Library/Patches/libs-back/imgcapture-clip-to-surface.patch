@@ -1,0 +1,78 @@
+diff --git a/Source/cairo/CairoGState.m b/Source/cairo/CairoGState.m
+index b08467e..75d39fe 100644
+--- a/Source/cairo/CairoGState.m
++++ b/Source/cairo/CairoGState.m
+@@ -842,6 +842,7 @@ static inline cairo_filter_t cairoFilterFromNSImageInterpolation(NSImageInterpol
+   static NSDictionary *baseDict = nil;
+   NSMutableDictionary *dict;
+   NSSize ssize;
++  NSSize surfaceSize;
+   NSAffineTransform *matrix;
+   double x, y;
+   int ix, iy;
+@@ -862,6 +863,46 @@ static inline cairo_filter_t cairoFilterFromNSImageInterpolation(NSImageInterpol
+     }
+ 
+   r = [ctm rectInMatrixSpace: r];
++
++  /* The rect arrives in user space and is mapped through the ctm to the
++     device pixels of the rect's area, but the bits exist only where the
++     surface itself has pixels.  When the ctm maps the rect past the
++     surface (an application applying its own device-scale transform
++     inside an image cache's lock focus maps the focused image rect onto
++     more pixels than the cache store holds), the capture must not grow
++     beyond the store: it would come back larger than the rendered
++     content with that content re-positioned by the difference, so the
++     caller receives bits that no longer match the device image.  Clip
++     the rect to the surface, the way the art backend clips to the
++     window. */
++  if (_surface != nil)
++    {
++      surfaceSize = [_surface size];
++
++      if (NSMinX(r) < 0.0)
++	{
++	  r.size.width += NSMinX(r);
++	  r.origin.x = 0.0;
++	}
++      if (NSMinY(r) < 0.0)
++	{
++	  r.size.height += NSMinY(r);
++	  r.origin.y = 0.0;
++	}
++      if (NSMaxX(r) > surfaceSize.width)
++	{
++	  r.size.width -= NSMaxX(r) - surfaceSize.width;
++	}
++      if (NSMaxY(r) > surfaceSize.height)
++	{
++	  r.size.height -= NSMaxY(r) - surfaceSize.height;
++	}
++    }
++  else
++    {
++      surfaceSize = NSMakeSize(0, 0);
++    }
++
+   x = NSWidth(r);
+   y = NSHeight(r);
+   ix = fabs(floor(x));
+@@ -913,16 +954,8 @@ static inline cairo_filter_t cairoFilterFromNSImageInterpolation(NSImageInterpol
+       return nil;
+     }
+ 
+-  if (_surface != nil)
+-    {
+-      ssize = [_surface size];
+-    }
+-  else 
+-    {
+-      ssize = NSMakeSize(0, 0);
+-    }
+-  cairo_set_source_surface(ct, surface, -r.origin.x, 
+-                           -ssize.height + r.size.height + r.origin.y);
++  cairo_set_source_surface(ct, surface, -r.origin.x,
++                           -surfaceSize.height + r.size.height + r.origin.y);
+   cairo_rectangle(ct, 0, 0, ix, iy);
+   cairo_paint(ct);
+   cairo_destroy(ct);
