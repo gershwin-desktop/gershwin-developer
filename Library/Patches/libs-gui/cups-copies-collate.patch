@@ -1,0 +1,66 @@
+diff --git a/Printing/GSCUPS/GSCUPSPrintOperation.m b/Printing/GSCUPS/GSCUPSPrintOperation.m
+index 20fcd67..6d8b37f 100644
+--- a/Printing/GSCUPS/GSCUPSPrintOperation.m
++++ b/Printing/GSCUPS/GSCUPSPrintOperation.m
+@@ -34,6 +34,7 @@
+ #import <Foundation/NSPathUtilities.h>
+ #import <Foundation/NSString.h>
+ #import <AppKit/NSGraphicsContext.h>
++#import <AppKit/NSPanel.h>
+ #import <AppKit/NSView.h>
+ #import <AppKit/NSPrinter.h>
+ #import <AppKit/NSPrintPanel.h>
+@@ -81,15 +82,48 @@
+ - (BOOL) _deliverSpooledResult
+ {
+   NSString *name, *status;
+-  
++  NSDictionary *dict;
++  int copies;
++  int num_options = 0;
++  cups_option_t *options = NULL;
++  int job;
++
+   name = [[[self printInfo] printer] name];
+   status = [NSString stringWithFormat: _(@"Spooling to printer %@."), name];
+   [[self printPanel] _setStatusStringValue: status];
+ 
+-  cupsPrintFile( [name UTF8String], 
+-                 [_path UTF8String], 
+-                 [_path UTF8String], 
+-                 0, NULL );
++  /* The print panel's copies and collation reach the job as the IPP
++     attributes "copies" and "multiple-document-handling"; CUPS maps the
++     latter to a Collate option where the printer's PPD has one. */
++  dict = [[self printInfo] dictionary];
++  copies = [[dict objectForKey: NSPrintCopies] intValue];
++  if (copies > 1)
++    {
++      num_options = cupsAddOption("copies",
++        [[NSString stringWithFormat: @"%d", copies] UTF8String],
++        num_options, &options);
++      num_options = cupsAddOption("multiple-document-handling",
++        [[dict objectForKey: NSPrintMustCollate] boolValue]
++          ? "separate-documents-collated-copies"
++          : "separate-documents-uncollated-copies",
++        num_options, &options);
++    }
++
++  job = cupsPrintFile([name UTF8String],
++                      [_path UTF8String],
++                      [_path UTF8String],
++                      num_options, options);
++  cupsFreeOptions(num_options, options);
++  /* The panel is gone by now, so a refused job is reported in an alert
++     rather than in its status line. */
++  if (job == 0)
++    {
++      NSRunAlertPanel(_(@"Print"),
++                      _(@"The document could not be sent to printer %@: %@"),
++                      _(@"OK"), nil, nil, name,
++                      [NSString stringWithUTF8String: cupsLastErrorString()]);
++      return NO;
++    }
+   return YES;
+ }
+ 
