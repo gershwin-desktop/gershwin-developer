@@ -1,0 +1,62 @@
+diff --git a/Source/NSPrintOperation.m b/Source/NSPrintOperation.m
+index 4b3de59a1..2bede4022 100644
+--- a/Source/NSPrintOperation.m
++++ b/Source/NSPrintOperation.m
+@@ -961,7 +961,8 @@ scaleRect(NSRect rect, double scale)
+       info.ypages = viewPageRange.length;
+     }
+ 
+-  [dict setObject: NSNUMBER(NSMaxRange(viewPageRange))
++  /* The number of pages, so that "Page 2 of 3" needs no arithmetic */
++  [dict setObject: NSNUMBER(viewPageRange.length)
+            forKey: @"NSPrintTotalPages"];
+   value = [dict objectForKey: NSPrintAllPages];
+   if (value != nil)
+@@ -1152,11 +1153,9 @@ scaleRect(NSRect rect, double scale)
+           DPStranslate(ctxt, 0, -info.paperSize.height);
+         }
+       
+-      if (!knowsPageRange)
+-	{
+-	  /* Also offset by margins */
+-	  DPStranslate(ctxt, NSMinX(info.paperBounds), NSMinY(info.paperBounds));
+-	}
++      /* Offset by the margins: a view that names its own page rects
++         gives the printable part of the page, like any other view. */
++      DPStranslate(ctxt, NSMinX(info.paperBounds), NSMinY(info.paperBounds));
+ 
+       /* End page setup for multi page */
+       if (info.nup != 1)
+diff --git a/Source/NSView.m b/Source/NSView.m
+index 06e1d5565..b132e9bc6 100644
+--- a/Source/NSView.m
++++ b/Source/NSView.m
+@@ -342,7 +342,10 @@ GSSetDragTypes(NSView* obj, NSArray *types)
+       _coordinates_valid = YES;
+       _rFlags.flipped_view = isFlipped;
+ 
+-      if (!_window && !_super_view)
++      /* The view being printed is the root of the page: its subviews
++         must place themselves against it, not against the window and
++         scroll view it sits in on screen, whenever they rebuild. */
++      if ((!_window && !_super_view) || self == viewIsPrinting)
+         {
+           _visibleRect = _bounds;
+           [_matrixToWindow makeIdentityMatrix];
+@@ -4396,6 +4399,16 @@ static NSView* findByTag(NSView *view, NSInteger aTag, NSUInteger *level)
+ 
+ - (BOOL) knowsPageRange: (NSRange*)range
+ {
++  int first = 1;
++  int last = 0;
++
++  /* Views written for the older interface name their pages through
++     -knowsPagesFirst:last:, which may set only the last page. */
++  if ([self knowsPagesFirst: &first last: &last] && last >= first)
++    {
++      *range = NSMakeRange(first, last - first + 1);
++      return YES;
++    }
+   return NO;
+ }
+ 
