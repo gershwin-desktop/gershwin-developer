@@ -1,0 +1,52 @@
+diff --git a/Headers/AppKit/NSEvent.h b/Headers/AppKit/NSEvent.h
+index 51f8145df..f42c072d4 100644
+--- a/Headers/AppKit/NSEvent.h
++++ b/Headers/AppKit/NSEvent.h
+@@ -1273,8 +1273,11 @@ typedef enum {
+   GSAppKitDraggingFinished,
+   GSAppKitRegionExposed,
+   GSAppKitWindowDeminiaturize,
+-  GSAppKitAppHide
++  GSAppKitAppHide,
++  GSAppKitWindowZoom
+ } GSAppKitSubtype;
++/* Tells code built against these headers that GSAppKitWindowZoom exists. */
++#define GSAppKitHasWindowZoom 1
+ #endif
+ 
+ #endif /* _GNUstep_H_NSEvent */
+diff --git a/Source/NSWindow.m b/Source/NSWindow.m
+index 43ca5ef78..571a5209c 100644
+--- a/Source/NSWindow.m
++++ b/Source/NSWindow.m
+@@ -81,6 +81,13 @@
+ #import "AppKit/NSWindow.h"
+ #import "AppKit/NSWindowController.h"
+ #import "AppKit/PSOperators.h"
++#import "AppKit/NSEvent.h"
++
++/* The headers installed on the building system come before this tree's,
++   so an update can still see the old list of subtypes. */
++#ifndef GSAppKitHasWindowZoom
++#define GSAppKitWindowZoom (GSAppKitAppHide + 1)
++#endif
+ 
+ #import "GNUstepGUI/GSTheme.h"
+ #import "GNUstepGUI/GSTrackingRect.h"
+@@ -4663,6 +4670,16 @@ checkCursorRectanglesExited(NSView *theView,  NSEvent *theEvent, NSPoint lastPoi
+           NSEvent *e;
+           GSAppKitSubtype sub = [theEvent subtype];
+ 
++          /* The window manager's zoom button: zoom as the window's own
++             button would, so the delegate chooses the zoomed frame.  Tested
++             outside the switch, as GSAppKitWindowZoom may come from the
++             fallback below the imports. */
++          if ((NSInteger)sub == (NSInteger)GSAppKitWindowZoom)
++            {
++              [self performZoom: NSApp];
++              break;
++            }
++
+           switch (sub)
+             {
+             case GSAppKitWindowMoved:
