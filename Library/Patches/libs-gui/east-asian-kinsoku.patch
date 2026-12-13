@@ -1,7 +1,7 @@
 diff --git a/Source/GSHorizontalTypesetter.m b/Source/GSHorizontalTypesetter.m
 --- a/Source/GSHorizontalTypesetter.m
 +++ b/Source/GSHorizontalTypesetter.m
-@@ -297,9 +297,66 @@ -(void) _cacheGlyphsUpToLength: (unsigned int)newLength
+@@ -281,9 +281,80 @@ -(void) _cacheGlyphsUpToLength: (unsigned int)newLength
    return (c >= 0x2E80 && c <= 0x9FFF)   /* CJK radicals through CJK Unified Ideographs */
        || (c >= 0xAC00 && c <= 0xD7AF)   /* Hangul Syllables */
        || (c >= 0xF900 && c <= 0xFAFF)   /* CJK Compatibility Ideographs */
@@ -9,9 +9,10 @@ diff --git a/Source/GSHorizontalTypesetter.m b/Source/GSHorizontalTypesetter.m
        || (c >= 0xFF65 && c <= 0xFF9F);  /* Halfwidth Katakana */
  }
  
-+/* Line breaking rules for East Asian text (kinsoku shori, JIS X 4051):
-+   closing brackets, punctuation, small kana and the prolonged sound mark
-+   may not start a line, and opening brackets may not end one. */
++/* Line breaking rules for East Asian text (kinsoku shori, JIS X 4051,
++   and the matching UAX #14 classes): closing brackets, punctuation, small
++   kana, iteration and prolonged sound marks and postfix symbols may not
++   start a line; opening brackets and prefix symbols may not end one. */
 +static inline BOOL
 +GSCannotStartLine(unichar c)
 +{
@@ -28,17 +29,27 @@ diff --git a/Source/GSHorizontalTypesetter.m b/Source/GSHorizontalTypesetter.m
 +      case 0xFF09: case 0xFF3D: case 0xFF5D: case 0xFF60: /* ） ］ ｝ ｠ */
 +      case 0x2019: case 0x201D: /* ’ ” */
 +      case 0x30FC: case 0x301C: case 0x2010: case 0x2013: /* ー 〜 ‐ – */
++      case 0x30A0: /* ゠ */
++      case 0x2025: case 0x2026: /* ‥ … */
 +      case 0x3005: case 0x303B: /* 々 〻 */
 +      case 0x309D: case 0x309E: case 0x30FD: case 0x30FE: /* ゝ ゞ ヽ ヾ */
++      case 0x3099: case 0x309A: case 0x309B: case 0x309C: /* voiced sound marks */
 +      case 0x3041: case 0x3043: case 0x3045: case 0x3047: case 0x3049:
 +      case 0x3063: case 0x3083: case 0x3085: case 0x3087: case 0x308E:
 +      case 0x3095: case 0x3096: /* small hiragana */
 +      case 0x30A1: case 0x30A3: case 0x30A5: case 0x30A7: case 0x30A9:
 +      case 0x30C3: case 0x30E3: case 0x30E5: case 0x30E7: case 0x30EE:
 +      case 0x30F5: case 0x30F6: /* small katakana */
++      case 0x31F0: case 0x31F1: case 0x31F2: case 0x31F3: case 0x31F4:
++      case 0x31F5: case 0x31F6: case 0x31F7: case 0x31F8: case 0x31F9:
++      case 0x31FA: case 0x31FB: case 0x31FC: case 0x31FD: case 0x31FE:
++      case 0x31FF: /* small katakana for Ainu */
 +      case 0xFF61: case 0xFF63: case 0xFF64: case 0xFF67: case 0xFF68:
 +      case 0xFF69: case 0xFF6A: case 0xFF6B: case 0xFF6C: case 0xFF6D:
-+      case 0xFF6E: case 0xFF6F: case 0xFF70: /* halfwidth ones */
++      case 0xFF6E: case 0xFF6F: case 0xFF70: case 0xFF65: /* halfwidth ones */
++      case '%': case 0xFF05: case 0x2030: /* % ％ ‰ */
++      case 0x00B0: case 0x2032: case 0x2033: case 0x2103: /* ° ′ ″ ℃ */
++      case 0x00A2: case 0xFFE0: /* ¢ ￠ */
 +      case ')': case ']': case '}': case ',': case '.': case ':': case ';':
 +      case '!': case '?':
 +        return YES;
@@ -59,6 +70,9 @@ diff --git a/Source/GSHorizontalTypesetter.m b/Source/GSHorizontalTypesetter.m
 +      case 0xFF62: /* ｢ */
 +      case 0x2018: case 0x201C: /* ‘ “ */
 +      case '(': case '[': case '{':
++      case '$': case 0xFF04: case 0x00A3: case 0xFFE1: /* $ ＄ £ ￡ */
++      case 0x00A5: case 0xFFE5: case 0x20AC: /* ¥ ￥ € */
++      case 0xFF03: case 0x2116: /* ＃ № */
 +        return YES;
 +      default:
 +        return NO;
@@ -68,7 +82,7 @@ diff --git a/Source/GSHorizontalTypesetter.m b/Source/GSHorizontalTypesetter.m
  /*
     Should return the first glyph on the next line, which must be <=glyphIndex and
     >=cacheBase (TODO: not enough. actually, it probably is now. the wrapping
-@@ -342,8 +399,17 @@ -(unsigned int) breakLineByWordWrappingBefore: (unsigned int)glyphIndex
+@@ -326,8 +397,17 @@ -(unsigned int) breakLineByWordWrappingBefore: (unsigned int)glyphIndex
            glyphEntry->size.width = 0;
            return glyphIndex + 1 + cacheBase;
          }
