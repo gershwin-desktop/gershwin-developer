@@ -1,0 +1,112 @@
+diff --git a/configure b/configure
+index cd50a0f..9b2efbc 100755
+--- a/configure
++++ b/configure
+@@ -15466,6 +15466,50 @@ fi
+ done
+   fi
+   if test "$have_dispatch" = "yes"; then
++    # NextBSD has libdispatch under Apple's name, in /usr/lib/system
++    # (nextbsd/nextbsd#817): use it when it's there, else -ldispatch.
++    DISPATCH_LIB=-ldispatch
++    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for dispatch_queue_create in -lsystem_dispatch" >&5
++printf %s "checking for dispatch_queue_create in -lsystem_dispatch... " >&6; }
++    gs_saveLIBS="$LIBS"
++    LIBS="-L/usr/lib/system -lsystem_dispatch $LIBS"
++    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
++/* end confdefs.h.  */
++
++/* Override any GCC internal prototype to avoid an error.
++   Use char because int might match the return type of a GCC
++   builtin and then its argument prototype would still apply.
++   The 'extern "C"' is for builds by C++ compilers;
++   although this is not generally supported in C code supporting it here
++   has little cost and some practical benefit (sr 110532).  */
++#ifdef __cplusplus
++extern "C"
++#endif
++char dispatch_queue_create (void);
++int
++main (void)
++{
++return dispatch_queue_create ();
++  ;
++  return 0;
++}
++_ACEOF
++if ac_fn_c_try_link "$LINENO"
++then :
++  gs_system_dispatch=yes
++else case e in #(
++  e) gs_system_dispatch=no ;;
++esac
++fi
++rm -f core conftest.err conftest.$ac_objext conftest.beam \
++    conftest$ac_exeext conftest.$ac_ext
++    LIBS="$gs_saveLIBS"
++    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $gs_system_dispatch" >&5
++printf '%s\n' "$gs_system_dispatch" >&6; }
++    if test "$gs_system_dispatch" = yes; then
++      DISPATCH_LIB=-lsystem_dispatch
++      ac_cv_lib_dispatch_dispatch_queue_create=yes
++    fi
+     { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for dispatch_queue_create in -ldispatch" >&5
+ printf %s "checking for dispatch_queue_create in -ldispatch... " >&6; }
+ if test ${ac_cv_lib_dispatch_dispatch_queue_create+y}
+@@ -15519,7 +15563,7 @@ fi
+ 
+     if test "$have_dispatch" = "yes"; then
+       saveLIBS="$LIBS"
+-      LIBS="-lobjc -ldispatch";
++      LIBS="-lobjc $DISPATCH_LIB";
+       # This check is needed because libdispatch might be linked against a
+       # version of libBlocksRuntime that defines symbols conflicting with libobjc
+       { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether we can link libdispatch and libobjc at the same time" >&5
+@@ -15545,7 +15589,7 @@ fi
+ rm -f core conftest.err conftest.$ac_objext conftest.beam \
+     conftest$ac_exeext conftest.$ac_ext
+       if test "$have_dispatch" = "yes"; then
+-	LIBS="$saveLIBS -ldispatch";
++	LIBS="$saveLIBS $DISPATCH_LIB";
+ 	{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+ printf '%s\n' "yes" >&6; };
+ 	HAVE_LIBDISPATCH=1;
+diff --git a/configure.ac b/configure.ac
+index b2a3f94..4a95790 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -3783,10 +3783,24 @@ if test $enable_libdispatch = yes; then
+     AC_CHECK_HEADERS(dispatch.h, have_dispatch=yes, have_dispatch=no)
+   fi
+   if test "$have_dispatch" = "yes"; then
++    # NextBSD has libdispatch under Apple's name, in /usr/lib/system
++    # (nextbsd/nextbsd#817): use it when it's there, else -ldispatch.
++    DISPATCH_LIB=-ldispatch
++    AC_MSG_CHECKING([for dispatch_queue_create in -lsystem_dispatch])
++    gs_saveLIBS="$LIBS"
++    LIBS="-L/usr/lib/system -lsystem_dispatch $LIBS"
++    AC_LINK_IFELSE([AC_LANG_CALL([], [dispatch_queue_create])],
++      [gs_system_dispatch=yes], [gs_system_dispatch=no])
++    LIBS="$gs_saveLIBS"
++    AC_MSG_RESULT([$gs_system_dispatch])
++    if test "$gs_system_dispatch" = yes; then
++      DISPATCH_LIB=-lsystem_dispatch
++      ac_cv_lib_dispatch_dispatch_queue_create=yes
++    fi
+     AC_CHECK_LIB(dispatch, dispatch_queue_create, have_dispatch=yes, have_dispatch=no)
+     if test "$have_dispatch" = "yes"; then
+       saveLIBS="$LIBS"
+-      LIBS="-lobjc -ldispatch";
++      LIBS="-lobjc $DISPATCH_LIB";
+       # This check is needed because libdispatch might be linked against a
+       # version of libBlocksRuntime that defines symbols conflicting with libobjc
+       AC_MSG_CHECKING(whether we can link libdispatch and libobjc at the same time)
+@@ -3795,7 +3809,7 @@ if test $enable_libdispatch = yes; then
+ 	[have_dispatch=yes],
+ 	[have_dispatch=no])
+       if test "$have_dispatch" = "yes"; then
+-	LIBS="$saveLIBS -ldispatch";
++	LIBS="$saveLIBS $DISPATCH_LIB";
+ 	AC_MSG_RESULT(yes);
+ 	HAVE_LIBDISPATCH=1;
+       else

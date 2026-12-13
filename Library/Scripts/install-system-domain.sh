@@ -44,11 +44,12 @@ export OBJC="${OBJC:-clang}"
 # satisfied.
 export ac_cv_prog_cc_c23=no
 
-# Detect NextBSD - libdispatch is provided by the base system
+# Detect NextBSD - libdispatch and the blocks runtime are provided by the base
+# system, in /usr/lib/system, as libsystem_dispatch and libsystem_blocks.
 if [ -d "/usr/lib/system" ]; then
   NEXTBSD=1
-  echo "NextBSD detected: base ships a HAVE_MACH libdispatch in /usr/lib/system (daemons);"
-  echo "  the Gershwin domain builds its own non-Mach libdispatch into /System/Library/Libraries"
+  echo "NextBSD detected: the Gershwin domain uses the base system's libdispatch and"
+  echo "  blocks runtime (/usr/lib/system/libsystem_dispatch.so, libsystem_blocks.so)"
   # config.guess does not recognize NextBSD; tell configure we are FreeBSD
   ARCH=$(uname -m)
   case "$ARCH" in
@@ -164,30 +165,31 @@ install_gershwin_assets() {
 build_libdispatch() {
   export GNUSTEP_INSTALLATION_DOMAIN="SYSTEM"
 
+  # NextBSD: no libdispatch of our own. NextBSD's system libraries (libnotify,
+  # libxpc, liblaunch, libCameraClient, ...) bring in the base system's
+  # libdispatch, so a GNUstep process that links one of them would otherwise
+  # carry two copies of libdispatch fighting over kqueue
+  # (nextbsd/nextbsd#945). libobjc2, tools-make and libs-base use the base
+  # system's libdispatch and blocks runtime instead, as NextBSD's own GNUstep
+  # does (nextbsd/nextbsd#817). Earlier Gershwin installs put a non-Mach
+  # libdispatch here, because the base system's used to break fd dispatch
+  # sources on this kernel (EV_UDATA_SPECIFIC was 0x0100, which is
+  # EV_FORCEONESHOT); NextBSD's libdispatch no longer does that. Remove the
+  # old copy so nothing links or loads it by mistake.
+  if [ "$NEXTBSD" -eq 1 ]; then
+    echo "NextBSD: using the base system's libdispatch; removing an earlier Gershwin copy"
+    rm -f /System/Library/Libraries/libdispatch.so*
+    rm -f /System/Library/Libraries/libBlocksRuntime.so*
+    rm -rf /System/Library/Headers/dispatch
+    rm -rf /System/Library/Headers/os
+    rm -f /System/Library/Headers/Block.h
+    rm -f /System/Library/Headers/Block_private.h
+    return
+  fi
+
   # Patch libdispatch (FreeBSD timer-spin fix; harmless on other platforms).
   echo "Patching libdispatch..."
   patch.sh swift-corelibs-libdispatch
-
-  # Gershwin apps must link the portable, NON-Mach libdispatch. On stock
-  # FreeBSD/Linux this happens automatically (no <mach/mach.h> present, so the
-  # HAVE_MACH code is never compiled). NextBSD, however, ships libmach's
-  # <mach/mach.h> system-wide, so libdispatch's `#if __has_include(<mach/mach.h>)`
-  # guards auto-enable the Darwin Mach/QoS (direct-knote) event backend. That
-  # backend is wrong for FreeBSD's kqueue (0x0100 == EV_FORCEONESHOT; udata is not
-  # part of knote identity) and breaks GNUstep's fd-based dispatch sources - most
-  # visibly, the global menu's WindowMonitor never tracks the frontmost app.
-  # So on NextBSD we force those guards off to reproduce the stock non-Mach build
-  # and install it to /System/Library/Libraries, which Gershwin binaries' RUNPATH
-  # resolves ahead of /usr/lib/system. The NextBSD base's HAVE_MACH libdispatch in
-  # /usr/lib/system is left in place for the system daemons (launchd/XPC/notifyd).
-  DISPATCH_EXTRA_FLAGS=""
-  if [ "$NEXTBSD" -eq 1 ]; then
-    echo "NextBSD: forcing non-Mach libdispatch for the Gershwin domain"
-    ( cd "$REPOS_DIR/swift-corelibs-libdispatch" && \
-      grep -rl "__has_include(<mach/mach.h>)" . 2>/dev/null | grep -vE "/\.git/|/Build/" | \
-      xargs -r sed -i.nbsdbak "s#__has_include(<mach/mach.h>)#0#g" )
-    DISPATCH_EXTRA_FLAGS="-DHAVE_MACH=OFF"
-  fi
 
   echo "Building libdispatch..."
   if [ -d "$REPOS_DIR/swift-corelibs-libdispatch/Build" ] ; then
@@ -214,14 +216,14 @@ build_libdispatch() {
     -DCMAKE_INSTALL_MANDIR=Documentation/man \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=clang \
-    -DCMAKE_CXX_COMPILER=clang++ \
-    $DISPATCH_EXTRA_FLAGS
+    -DCMAKE_CXX_COMPILER=clang++
 
   "$MAKE_CMD" -j"$CPUS" || exit 1
 }
 
 install_libdispatch() {
   export GNUSTEP_INSTALLATION_DOMAIN="SYSTEM"
+  [ "$NEXTBSD" -eq 1 ] && return
   cd "$REPOS_DIR/swift-corelibs-libdispatch/Build"
   "$MAKE_CMD" install || exit 1
 }
@@ -233,6 +235,9 @@ build_toolsmake() {
   # Use libobjc_LIBS=" " to prevent configure from adding -lobjc to link tests
   echo "Building tools-make..."
   cd "$REPOS_DIR/tools-make"
+  # Patch tools-make (openapp passes GSScaleFactor to Qt; on NextBSD, the blocks
+  # runtime is found as libsystem_blocks in /usr/lib/system).
+  patch.sh tools-make
   $MAKE_CMD distclean 2>/dev/null || true
   if [ "$WINDOWS" -eq 1 ]; then
     # libobjc2 is already installed here (see build_libobjc2_windows), so no
@@ -289,14 +294,22 @@ build_libobjc2() {
 
   cd "$REPOS_DIR/libobjc2/Build"
 
+  # The blocks runtime libdispatch came with, or on NextBSD the base system's.
+  BLOCKS_INCLUDE_DIR=/System/Library/Headers
+  BLOCKS_LIBRARY=/System/Library/Libraries/libBlocksRuntime.so
+  if [ "$NEXTBSD" -eq 1 ]; then
+    BLOCKS_INCLUDE_DIR=/usr/include
+    BLOCKS_LIBRARY=/usr/lib/system/libsystem_blocks.so
+  fi
+
   cmake .. \
     -DGNUSTEP_INSTALL_TYPE=SYSTEM \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=clang \
     -DCMAKE_CXX_COMPILER=clang++ \
     -DEMBEDDED_BLOCKS_RUNTIME=OFF \
-    -DBlocksRuntime_INCLUDE_DIR=/System/Library/Headers \
-    -DBlocksRuntime_LIBRARIES=/System/Library/Libraries/libBlocksRuntime.so
+    -DBlocksRuntime_INCLUDE_DIR="$BLOCKS_INCLUDE_DIR" \
+    -DBlocksRuntime_LIBRARIES="$BLOCKS_LIBRARY"
 
   "$MAKE_CMD" -j"$CPUS" || exit 1
 }
@@ -369,14 +382,14 @@ build_libsbase() {
     # NO zeroconf backend: their +allocWithZone: then returns nil and the
     # [[NSNetServiceBrowser alloc] init] in the Network view SIGSEGVs
     # (Workspace, NetworkBrowser, RemoteDesktop). Adding the -L makes the mDNS
-    # backend detect+link. /System/Library/Libraries is listed FIRST so
-    # dispatch/objc/BlocksRuntime keep linking from the Gershwin (non-Mach)
-    # domain; /usr/lib/system is only for the base-only libdns_sd. Runtime
-    # dispatch resolution is unchanged (governed by RUNPATH, verified via ldd).
+    # backend detect+link. libdispatch is the base system's too:
+    # libsystem_dispatch in /usr/lib/system, which the nextbsd-system-dispatch
+    # patch's configure check finds there (nextbsd/nextbsd#817, #945).
+    # --with-dispatch-library isn't given: it would add an RPATH, and the
+    # loader finds /usr/lib/system by itself.
     PKG_CONFIG_PATH="$BASE_PKG_CONFIG_PATH" ./configure \
       $BUILD_FLAG \
       --with-dispatch-include=/usr/include \
-      --with-dispatch-library=/System/Library/Libraries \
       --with-zeroconf-api=mdns \
       LDFLAGS="-L/System/Library/Libraries -L/usr/lib/system"
   else
