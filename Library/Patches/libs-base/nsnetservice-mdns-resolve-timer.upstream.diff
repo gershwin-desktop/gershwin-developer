@@ -1,0 +1,34 @@
+diff --git a/Source/GSMDNSNetServices.m b/Source/GSMDNSNetServices.m
+index 0e2e0380c..1afc6e1e3 100644
+--- a/Source/GSMDNSNetServices.m
++++ b/Source/GSMDNSNetServices.m
+@@ -1045,7 +1045,8 @@ static void DNSSD_API
+ 	   */
+ 	  service->interfaceIndex = interfaceIndex;
+ 	  
+-	  service->timer = nil;
++	  DNSServiceRefDeallocate(_netService);
++	  _netService = NULL;
+ 	  
+ 	  // Prepare query for A and/or AAAA record
+ 	  errorCode = DNSServiceQueryRecord((DNSServiceRef *) &_netService,
+@@ -1057,15 +1058,11 @@ static void DNSSD_API
+ 	    QueryCallback,
+ 	    self);
+ 	  
+-	  // No error? Then create a new timer
+-	  if (kDNSServiceErr_NoError == errorCode)
++	  if (kDNSServiceErr_NoError != errorCode)
+ 	    {
+-	      service->timer = [NSTimer timerWithTimeInterval: INTERVAL
+-						       target: self
+-						     selector: @selector(loop:)
+-						     userInfo: nil
+-						      repeats: YES];
+-	      [service->timer fire];
++	      [self cleanup];
++	      [self netService: self
++		 didNotResolve: CreateError(self, errorCode)];
+ 	    }
+ 	}
+     }
