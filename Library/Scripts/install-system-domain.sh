@@ -176,14 +176,6 @@ build_libdispatch() {
   # sources on this kernel (EV_UDATA_SPECIFIC was 0x0100, which is
   # EV_FORCEONESHOT); NextBSD's libdispatch no longer does that. Remove the
   # old copy so nothing links or loads it by mistake.
-  #
-  # Gershwin's makefiles link -ldispatch (and libobjc2's users -lBlocksRuntime)
-  # by name, but NextBSD's libraries are named libsystem_dispatch and
-  # libsystem_blocks. Give them those names in the Gershwin domain, for the
-  # linker only: a program linked through them records the library's own
-  # soname (libsystem_dispatch.so, libsystem_blocks.so), so at run time
-  # every process still loads the one base system copy. These links can go
-  # once NextBSD names its libdispatch libdispatch again (nextbsd/nextbsd#951).
   if [ "$NEXTBSD" -eq 1 ]; then
     echo "NextBSD: using the base system's libdispatch; removing an earlier Gershwin copy"
     rm -f /System/Library/Libraries/libdispatch.so*
@@ -192,9 +184,6 @@ build_libdispatch() {
     rm -rf /System/Library/Headers/os
     rm -f /System/Library/Headers/Block.h
     rm -f /System/Library/Headers/Block_private.h
-    mkdir -p /System/Library/Libraries
-    ln -s /usr/lib/system/libsystem_dispatch.so /System/Library/Libraries/libdispatch.so
-    ln -s /usr/lib/system/libsystem_blocks.so /System/Library/Libraries/libBlocksRuntime.so
     return
   fi
 
