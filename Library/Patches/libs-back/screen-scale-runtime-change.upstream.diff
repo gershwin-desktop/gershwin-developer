@@ -1,0 +1,85 @@
+diff --git a/Headers/x11/XGServerWindow.h b/Headers/x11/XGServerWindow.h
+index 2069ac9d..a826a72b 100644
+--- a/Headers/x11/XGServerWindow.h
++++ b/Headers/x11/XGServerWindow.h
+@@ -144,6 +144,7 @@ typedef struct _gswindow_device_t {
+ /* This needs to go in GSDisplayServer */
+ - (void) _DPSsetcursor: (Cursor)c : (BOOL)set;
+ - (void) _pointerMovedToRootX: (int)x y: (int)y;
++- (void) _watchScaleFactorDefault;
+ 
+ - (int) _wm_state: (Window) win;
+ - (BOOL) _ewmh_isHidden: (Window) win;
+diff --git a/Source/x11/XGServer.m b/Source/x11/XGServer.m
+index 562409e9..2086bdfc 100644
+--- a/Source/x11/XGServer.m
++++ b/Source/x11/XGServer.m
+@@ -557,6 +557,7 @@ static NSString	*startupID = nil;
+   [self setupRunLoopInputSourcesForMode: NSConnectionReplyMode]; 
+   [self setupRunLoopInputSourcesForMode: NSModalPanelRunLoopMode]; 
+   [self setupRunLoopInputSourcesForMode: NSEventTrackingRunLoopMode]; 
++  [self _watchScaleFactorDefault];
+   return self;
+ }
+ 
+@@ -567,6 +568,7 @@ static NSString	*startupID = nil;
+ {
+   NSDebugLog(@"Destroying X11 Server");
+   [[NSDistributedNotificationCenter defaultCenter] removeObserver:self];
++  [[NSNotificationCenter defaultCenter] removeObserver: self];
+   DESTROY(inputServer);
+   [self _destroyServerWindows];
+   [self teardownRunLoopInputSourcesForMode: NSDefaultRunLoopMode]; 
+diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
+index fce1b6ca..01f4081c 100644
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -133,6 +133,7 @@ static BOOL		monitorKeysValid = NO;
+ static unsigned		monitorKeyCount = 0;
+ static NSRect		*monitorFrames = NULL;
+ static int		*monitorKeys = NULL;
++static float		scaleFactorDefault = 0.0;
+ 
+ static const struct {
+   int		style;
+@@ -4443,6 +4444,40 @@ static BOOL   cursor_hidden = NO;
+   pointerFactorKey = -1;
+ }
+ 
++static float
++currentScaleFactorDefault(void)
++{
++  return [[NSUserDefaults standardUserDefaults] floatForKey: @"GSScaleFactor"];
++}
++
++- (void) _watchScaleFactorDefault
++{
++  scaleFactorDefault = currentScaleFactorDefault();
++  [[NSNotificationCenter defaultCenter]
++    addObserver: self
++       selector: @selector(_scaleFactorDefaultChanged:)
++	   name: NSUserDefaultsDidChangeNotification
++	 object: nil];
++}
++
++- (void) _scaleFactorDefaultChanged: (NSNotification *)notification
++{
++  float	factor = currentScaleFactorDefault();
++
++  if (factor == scaleFactorDefault)
++    {
++      return;
++    }
++  scaleFactorDefault = factor;
++  [self _invalidateCursorFactors];
++  if (!cursor_hidden && currentCursor != None)
++    {
++      [self _DPSsetcursor: [self _cursor: currentCursor
++			    forFactorKey: [self _pointerFactorKey]]
++			 : YES];
++    }
++}
++
+ - (void) _pointerMovedToRootX: (int)x y: (int)y
+ {
+   int	key = [self _factorKeyAtRootX: x y: y];
