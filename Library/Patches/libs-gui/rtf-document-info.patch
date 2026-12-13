@@ -111,14 +111,34 @@
    if (!IGNORE)
      {
        [(RTFConsumer *)ctxt push];
-@@ -882,6 +947,14 @@
+@@ -882,6 +947,34 @@
  
  void GSRTFcloseBlock (void *ctxt, BOOL ignore)
  {
 +  if (INFOKEY != nil && DEPTH == INFODEPTH)
 +    {
-+      [DOCUMENTATTRIBUTES setObject: [NSString stringWithString: INFOTEXT]
-+                             forKey: INFOKEY];
++      id value = [NSString stringWithString: INFOTEXT];
++
++      /* Keywords are a list, written separated by commas. */
++      if ([INFOKEY isEqualToString: NSKeywordsDocumentAttribute])
++        {
++          NSMutableArray *keywords = [NSMutableArray array];
++          NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
++          NSEnumerator *e = [[value componentsSeparatedByString: @","]
++                              objectEnumerator];
++          NSString *keyword;
++
++          while ((keyword = [e nextObject]) != nil)
++            {
++              keyword = [keyword stringByTrimmingCharactersInSet: space];
++              if ([keyword length] > 0)
++                {
++                  [keywords addObject: keyword];
++                }
++            }
++          value = keywords;
++        }
++      [DOCUMENTATTRIBUTES setObject: value forKey: INFOKEY];
 +      DESTROY(INFOKEY);
 +      DESTROY(INFOTEXT);
 +    }
@@ -136,7 +156,7 @@
  - (NSString *)_headerString;
  - (NSString *)_trailerString;
  - (NSString *)_bodyString;
-@@ -318,6 +319,40 @@
+@@ -318,6 +319,44 @@
      }
  }
  
@@ -159,8 +179,12 @@
 +
 +  for (i = 0; i < sizeof(words) / sizeof(words[0]); i++)
 +    {
-+      NSString *value = [docDict objectForKey: words[i][0]];
++      id value = [docDict objectForKey: words[i][0]];
 +
++      if ([value isKindOfClass: [NSArray class]])
++        {
++          value = [value componentsJoinedByString: @", "];
++        }
 +      if ([value length] > 0)
 +        {
 +          [group appendFormat: @"{%@%@}", words[i][1],
@@ -177,7 +201,7 @@
  - (NSString *)documentAttributes
  {
    if (docDict)
-@@ -328,6 +363,12 @@
+@@ -328,6 +367,12 @@
  
        result = (NSMutableString *)[NSMutableString string];
  
@@ -192,7 +216,7 @@
            NSSize size = [val sizeValue];
 --- /dev/null
 +++ b/Tests/gui/NSAttributedString/rtfDocumentInfo.m
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,98 @@
 +/* Tests that the RTF converter keeps the document information (title,
 + * author, subject, keywords, comment, company, copyright) and the read-only
 + * flag when an attributed string is written as RTF and read back, and that
@@ -200,6 +224,7 @@
 + */
 +#include "Testing.h"
 +
++#include <Foundation/NSArray.h>
 +#include <Foundation/NSAutoreleasePool.h>
 +#include <Foundation/NSData.h>
 +#include <Foundation/NSDictionary.h>
@@ -236,7 +261,7 @@
 +    @"A Title", NSTitleDocumentAttribute,
 +    @"Jane {Doe}", NSAuthorDocumentAttribute,
 +    @"Tests", NSSubjectDocumentAttribute,
-+    @"rtf, info", NSKeywordsDocumentAttribute,
++    [NSArray arrayWithObjects: @"rtf", @"info", nil], NSKeywordsDocumentAttribute,
 +    @"Grüße 日本", NSCommentDocumentAttribute,
 +    @"Example Inc.", NSCompanyDocumentAttribute,
 +    @"2026", NSCopyrightDocumentAttribute,
@@ -263,8 +288,9 @@
 +             "braces in a value are read back");
 +  PASS_EQUAL([readInfo objectForKey: NSSubjectDocumentAttribute], @"Tests",
 +             "the subject is read back");
-+  PASS_EQUAL([readInfo objectForKey: NSKeywordsDocumentAttribute], @"rtf, info",
-+             "the keywords are read back");
++  PASS_EQUAL([readInfo objectForKey: NSKeywordsDocumentAttribute],
++             ([NSArray arrayWithObjects: @"rtf", @"info", nil]),
++             "the keywords are read back as a list");
 +  PASS_EQUAL([readInfo objectForKey: NSCommentDocumentAttribute],
 +             @"Grüße 日本",
 +             "a comment outside ASCII is read back");
