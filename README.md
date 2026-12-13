@@ -6,6 +6,7 @@ This is intended for Gershwin developers only.  For more stable packaging with a
 
 * FreeBSD
 * GhostBSD (requires `pkg install -g 'GhostBSD*-dev'` for building)
+* NextBSD (requires `pkg install NextBSD-toolchain` for building; it also provides git)
 * OpenBSD
 * Arch Linux
 * Artix (Arch Linux without systemd)
@@ -17,7 +18,7 @@ This is intended for Gershwin developers only.  For more stable packaging with a
 ## Requirements for building
 
 * root access
-* git (e.g., `pkg install git-lite`) (NOTE: Need to use `/usr/local/bin/git` on FreeBSD freshly installed system when chrooted at the end of the installation)
+* git (e.g., `pkg install git-lite`) (NOTE: Need to use `/usr/local/bin/git` on FreeBSD freshly installed system when chrooted at the end of the installation; on NextBSD, git comes with `pkg install NextBSD-toolchain`, there is no `git-lite` package)
 
 ## Building from source, installation and uninstallation
 
