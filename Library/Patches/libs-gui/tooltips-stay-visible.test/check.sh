@@ -47,6 +47,8 @@ mkdir -p "$WORK/defaults"
 if [ -f "$HOME/Library/Preferences/NSGlobalDomain.plist" ]; then
   cp "$HOME/Library/Preferences/NSGlobalDomain.plist" "$WORK/defaults/"
 fi
+# The copied global domain may carry the user's GSScaleFactor; the hover
+# coordinates below are device pixels for a scale factor of 1.
 echo "GNUSTEP_USER_DEFAULTS_DIR=$WORK/defaults" > "$WORK/GNUstep.conf"
 export GNUSTEP_CONFIG_FILE="$WORK/GNUstep.conf"
 unset DBUS_SESSION_BUS_ADDRESS
@@ -72,7 +74,7 @@ if command -v openbox >/dev/null 2>&1; then
 fi
 "$WORK/mapwatch" > "$WORK/map.log" &
 PIDS="$! $PIDS"
-"$WORK/obj/ttprobe" -GSTheme Eau -NSFont "$FONT" > "$WORK/app.log" 2>&1 &
+"$WORK/obj/ttprobe" -GSTheme Eau -GSScaleFactor 1 -NSFont "$FONT" > "$WORK/app.log" 2>&1 &
 APID=$!
 PIDS="$APID $PIDS"
 for i in $(seq 60); do xwininfo -name TTProbe >/dev/null 2>&1 && break; sleep 1; done
