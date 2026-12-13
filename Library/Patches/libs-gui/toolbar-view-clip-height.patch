@@ -1,0 +1,58 @@
+GSToolbarView: keep the clip view as high as the toolbar view inside its borders.
+
+On every change of width GSWindowDecorationView sizes the toolbar view to a height of 100, reloads it, and sets the real height back. The clip view autoresized along and, at a scale factor such as 1.5 where the toolbar's height is fractional, lost a little height each time, until it cut off the top of the items (19.3 instead of 41.3 after a few resizes). Its height now follows from the toolbar view's own.
+
+--- a/Source/GSToolbarView.m	2026-12-13 08:49:24.896998553 +0000
++++ b/Source/GSToolbarView.m	2026-12-13 08:49:24.898595078 +0000
+@@ -542,14 +542,13 @@
+   return _toolbar;
+ }
+ 
+-- (void) setBorderMask: (unsigned int)borderMask
++/* The clip view fills the toolbar view inside the borders it draws. */
++- (NSRect) _clipViewRectInsideBorders
+ {
+   NSRect toolbarViewFrame = [self frame];
+   NSRect rect = NSMakeRect(0, 0, toolbarViewFrame.size.width, 
+                            toolbarViewFrame.size.height);
+   
+-  _borderMask = borderMask;
+-  
+   // Take in account the border
+   if (_borderMask & GSToolbarViewBottomBorder)
+     {
+@@ -574,8 +573,32 @@
+       rect = NSMakeRect(rect.origin.x, rect.origin.y, --rect.size.width, 
+                         rect.size.height);
+     }
+-    
+-  [_clipView setFrame: rect];
++  return rect;
++}
++
++- (void) setBorderMask: (unsigned int)borderMask
++{
++  _borderMask = borderMask;
++  [_clipView setFrame: [self _clipViewRectInsideBorders]];
++}
++
++/* The window resizes the toolbar view through a height of 100 and back on
++   every change of width, to measure it.  Autoresized along, the clip view
++   lost a little height each time at a scale factor such as 1.5, where the
++   toolbar's height is fractional, until it cut off the top of the items.
++   Its height follows from the toolbar view's own; its width stays as the
++   autoresizing and the clipped items handling leave it. */
++- (void) resizeSubviewsWithOldSize: (NSSize)oldSize
++{
++  NSRect inside;
++  NSRect clipFrame;
++
++  [super resizeSubviewsWithOldSize: oldSize];
++  inside = [self _clipViewRectInsideBorders];
++  clipFrame = [_clipView frame];
++  clipFrame.origin.y = inside.origin.y;
++  clipFrame.size.height = inside.size.height;
++  [_clipView setFrame: clipFrame];
+ }
+ 
+ - (void) setToolbar: (NSToolbar *)toolbar 
