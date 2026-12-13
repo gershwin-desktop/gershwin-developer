@@ -18,6 +18,6 @@ Passed test:     scaleFactor.m:60 ... drag window is the image size in device pi
 Passed test:     scaleFactor.m:62 ... drag view covers the image in points
 ```
 
-The change multiplies the image size by the window's `userSpaceScaleFactor` when setting the frame; at a scale factor of 1 nothing changes.
+The change converts the image size with `-frameRectForContentRect:`, which applies the user scale factor unless `NSUnscaledWindowMask` is set, before setting the frame; at a scale factor of 1 nothing changes.
 
 cc @pkgdemon

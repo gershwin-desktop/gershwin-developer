@@ -1,32 +1,34 @@
 diff --git a/Source/GSDragView.m b/Source/GSDragView.m
-index a8144da..27580ca 100644
+index a8144da..081aa41 100644
 --- a/Source/GSDragView.m
 +++ b/Source/GSDragView.m
 @@ -389,6 +389,7 @@ static	GSDragView *sharedDragView = nil;
             imagePosition: (NSPoint)iPoint
  {
    NSSize imageSize;
-+  CGFloat scale;
++  NSRect frame;
  
    if (anImage == nil)
      {
-@@ -403,8 +404,15 @@ static	GSDragView *sharedDragView = nil;
+@@ -403,9 +404,15 @@ static	GSDragView *sharedDragView = nil;
    offset.width = mPoint.x - iPoint.x;
    offset.height = mPoint.y - iPoint.y;
  
-+  /* The image size is in points, but a window frame is in device
-+   * pixels, like iPoint.  Taken as pixels at a scale factor above 1, the
-+   * window came out too small: the image, drawn in points, was cut on
-+   * every side and no longer fitted the shape made from it.
-+   */
-+  scale = [_window userSpaceScaleFactor];
-   [_window setFrame:
+-  [_window setFrame:
 -    NSMakeRect (iPoint.x, iPoint.y, imageSize.width, imageSize.height)
-+    NSMakeRect (iPoint.x, iPoint.y,
-+                imageSize.width * scale, imageSize.height * scale)
-             display: NO];
+-            display: NO];
++  /* The image size is in points, but setFrame: takes device pixels,
++   * like iPoint.  Converting it as a content rect applies the user
++   * scale factor; taken as pixels, the window came out too small at
++   * a scale factor above 1, cutting the image on every side.
++   */
++  frame = [_window frameRectForContentRect:
++    NSMakeRect (iPoint.x, iPoint.y, imageSize.width, imageSize.height)];
++  frame.origin = iPoint;
++  [_window setFrame: frame display: NO];
  
    // Only display the image
+   [GSServerForWindow(_window) restrictWindow: [_window windowNumber]
 diff --git a/Tests/gui/GSDragView/scaleFactor.m b/Tests/gui/GSDragView/scaleFactor.m
 new file mode 100644
 index 0000000..1048f4e
