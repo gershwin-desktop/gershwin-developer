@@ -34,3 +34,4 @@ sqlite3
 xdotool
 bzip2
 xz
+aspell

@@ -41,3 +41,5 @@ ffmpeg
 sqlite
 xdotool
 alsa-lib
+aspell
+aspell-en

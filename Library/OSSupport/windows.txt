@@ -54,3 +54,8 @@ mingw-w64-ucrt-x86_64-fontconfig
 
 # gershwin-workspace
 mingw-w64-ucrt-x86_64-libarchive
+
+# libs-gui: GSspell links aspell only if it is there at configure time;
+# aspell-en is the dictionary it vends as English and AmericanEnglish.
+mingw-w64-ucrt-x86_64-aspell
+mingw-w64-ucrt-x86_64-aspell-en
