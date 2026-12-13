@@ -1,0 +1,32 @@
+diff --git a/Source/NSSpellChecker.m b/Source/NSSpellChecker.m
+index ede3d3b..a4e317b 100644
+--- a/Source/NSSpellChecker.m
++++ b/Source/NSSpellChecker.m
+@@ -130,7 +130,27 @@ extern NSString *GSSpellServerName(NSString *checkerDictionary, NSString *langua
+   proxy = GSContactApplication(spellServicePath, port, finishBy);
+   if (proxy == nil)
+     {
++      /* Without this the failure only reaches the log: the menu item
++         or the panel the user chose does nothing at all. Once per
++         language, because continuous checking asks again on every
++         change to the text. */
++      static NSMutableSet *reportedLanguages = nil;
++
+       NSLog(@"Failed to contact spell checker for language '%@'", language);
++      if (reportedLanguages == nil)
++        {
++          reportedLanguages = [[NSMutableSet alloc] init];
++        }
++      if (![reportedLanguages containsObject: language])
++        {
++          [reportedLanguages addObject: language];
++          NSRunAlertPanel(_(@"Spelling Unavailable"),
++            _(@"No spell checker could be started for %@, so spelling "
++              @"cannot be checked. A spell checker for this language, "
++              @"such as aspell with a dictionary for it, needs to be "
++              @"installed."),
++            _(@"OK"), nil, nil, language);
++        }
+     }
+   else
+     {
