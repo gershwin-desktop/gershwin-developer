@@ -1,0 +1,230 @@
+diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
+index cef5856..ba38612 100644
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -3299,6 +3299,17 @@ swapColors(unsigned char *image_data, NSBitmapImageRep *rep)
+ 
+ #define ALPHA_THRESHOLD 158
+ 
++/* EWMH compositing managers announce themselves by owning
++   _NET_WM_CM_S<screen>; toolkits like GTK and Qt make the same check before
++   they rely on a window's alpha channel. */
++- (BOOL) _compositingManagerRunningOnScreen: (int)screenId
++{
++  char name[32];
++
++  snprintf(name, sizeof(name), "_NET_WM_CM_S%d", screenId);
++  return XGetSelectionOwner(dpy, XInternAtom(dpy, name, False)) != None;
++}
++
+ /* Restrict the displayed part of the window to the given image.
+    This only yields usefull results if the window is borderless and
+    displays the image itself */
+@@ -3315,6 +3326,20 @@ swapColors(unsigned char *image_data, NSBitmapImageRep *rep)
+     }
+ 
+ #ifdef HAVE_XSHAPE
++  /* A window that says it is not opaque draws its own transparency, so with
++     an alpha channel and a compositor blending it, it needs no shape mask:
++     its alpha gives the image smooth edges, where the binary mask cuts every
++     pixel either in or out and leaves the edges jagged.  Without a
++     compositor the alpha is ignored and only the mask hides the rest.  An
++     opaque window may fill its whole rectangle and relies on the mask. */
++  if (window->depth == 32
++      && [GSWindowWithNumber(win) isOpaque] == NO
++      && [self _compositingManagerRunningOnScreen: window->screen_id])
++    {
++      XShapeCombineMask(dpy, window->ident, ShapeBounding, 0, 0,
++                        None, ShapeSet);
++      return;
++    }
+   if ([[image backgroundColor] alphaComponent] * 256 <= ALPHA_THRESHOLD)
+     {
+       // The mask computed here is only correct for unscaled images.
+diff --git a/Tests/server/restrictshape.m b/Tests/server/restrictshape.m
+new file mode 100644
+index 0000000..bc4d4d8
+--- /dev/null
++++ b/Tests/server/restrictshape.m
+@@ -0,0 +1,181 @@
++/* -restrictWindow:toImage: cuts a window to the image's outline with a
++ * shape mask, which keeps or drops each pixel, so the image's soft edges
++ * come out jagged.  When the window has an alpha channel and a compositing
++ * manager blends it (one owns _NET_WM_CM_S0), a window that is not opaque
++ * shows the image's outline smoothly with its own alpha, and no shape mask
++ * must be set.  Without a compositing manager the alpha is ignored and the
++ * mask stays, and so it does for an opaque window, which may fill its whole
++ * rectangle.
++ *
++ * The test plays the compositing manager itself by taking the selection.
++ * The X functions are looked up at run time, since the X11 backend has
++ * already loaded libX11 and libXext into the process.
++ */
++#import <Foundation/Foundation.h>
++#import "Testing.h"
++
++#import <AppKit/AppKit.h>
++#import <GNUstepGUI/GSDisplayServer.h>
++
++#include <dlfcn.h>
++
++typedef unsigned long XID_t;
++typedef struct { short x, y; unsigned short width, height; } Rect_t;
++
++static void *
++x11(const char *name)
++{
++  return dlsym(RTLD_DEFAULT, name);
++}
++
++static void
++setCompositorRunning(void *dpy, BOOL running)
++{
++  static XID_t owner = 0;
++  XID_t (*internAtom)(void *, const char *, int) = x11("XInternAtom");
++  XID_t (*defaultRoot)(void *) = x11("XDefaultRootWindow");
++  XID_t (*createSimple)(void *, XID_t, int, int, unsigned, unsigned,
++                        unsigned, unsigned long, unsigned long)
++    = x11("XCreateSimpleWindow");
++  int (*setOwner)(void *, XID_t, XID_t, unsigned long)
++    = x11("XSetSelectionOwner");
++  int (*sync)(void *, int) = x11("XSync");
++
++  if (owner == 0)
++    {
++      owner = createSimple(dpy, defaultRoot(dpy), 0, 0, 1, 1, 0, 0, 0);
++    }
++  setOwner(dpy, internAtom(dpy, "_NET_WM_CM_S0", 0), running ? owner : 0, 0);
++  sync(dpy, 0);
++}
++
++/* YES when the window's bounding shape is anything but its full rectangle. */
++static BOOL
++isShaped(void *dpy, XID_t xwin)
++{
++  Rect_t *(*getRects)(void *, XID_t, int, int *, int *)
++    = x11("XShapeGetRectangles");
++  int (*getGeometry)(void *, XID_t, XID_t *, int *, int *, unsigned *,
++                     unsigned *, unsigned *, unsigned *) = x11("XGetGeometry");
++  int (*xfree)(void *) = x11("XFree");
++  XID_t root;
++  int x, y;
++  unsigned width, height, border, depth;
++  int count = 0;
++  int ordering;
++
++  /* In pixels, which differ from the window's size in points at a scale
++     factor other than 1. */
++  getGeometry(dpy, xwin, &root, &x, &y, &width, &height, &border, &depth);
++  Rect_t *rects = getRects(dpy, xwin, 0 /* ShapeBounding */, &count, &ordering);
++  BOOL shaped = !(count == 1 && rects[0].x == 0 && rects[0].y == 0
++                  && rects[0].width == width && rects[0].height == height);
++
++  if (rects != NULL)
++    {
++      xfree(rects);
++    }
++  return shaped;
++}
++
++/* A disc on a transparent square: soft edges all around. */
++static NSImage *
++discImage(void)
++{
++  NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
++    initWithBitmapDataPlanes: NULL pixelsWide: 32 pixelsHigh: 32
++               bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES
++                    isPlanar: NO colorSpaceName: NSDeviceRGBColorSpace
++                 bytesPerRow: 0 bitsPerPixel: 0];
++  NSImage *image = [[NSImage alloc] initWithSize: NSMakeSize(32, 32)];
++  int x, y;
++
++  for (y = 0; y < 32; y++)
++    {
++      for (x = 0; x < 32; x++)
++        {
++          double d = hypot(x - 15.5, y - 15.5);
++          double a = d < 12 ? 1.0 : (d < 14 ? (14 - d) / 2 : 0.0);
++
++          [rep setColor: [NSColor colorWithDeviceRed: 0 green: 0 blue: a
++                                                alpha: a]
++                    atX: x y: y];
++        }
++    }
++  [image addRepresentation: rep];
++  [image setBackgroundColor: [NSColor clearColor]];
++  [rep release];
++  return [image autorelease];
++}
++
++int
++main(int argc, const char **argv)
++{
++  NSAutoreleasePool *pool = [NSAutoreleasePool new];
++  GSDisplayServer *srv;
++  NSWindow *w;
++  NSImage *image;
++  void *dpy;
++  XID_t xwin;
++
++  START_SET("restrictWindow shape")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    SKIP("no display or backend")
++  NS_ENDHANDLER
++
++  srv = GSCurrentServer();
++  dpy = [srv serverDevice];
++  if (dpy == NULL || x11("XShapeGetRectangles") == NULL
++    || x11("XSetSelectionOwner") == NULL)
++    {
++      SKIP("needs the X11 backend with the SHAPE extension")
++    }
++
++  image = discImage();
++  w = [[NSWindow alloc] initWithContentRect: NSMakeRect(10, 10, 32, 32)
++                                  styleMask: NSBorderlessWindowMask
++                                    backing: NSBackingStoreNonretained
++                                      defer: NO];
++  [w setReleasedWhenClosed: NO];
++  [w setOpaque: NO];
++  xwin = (XID_t)[w windowRef];
++  if ([srv windowdepth: [w windowNumber]] != 32)
++    {
++      SKIP("the screen has no visual with an alpha channel")
++    }
++
++  setCompositorRunning(dpy, NO);
++  [srv restrictWindow: [w windowNumber] toImage: image];
++  PASS(isShaped(dpy, xwin),
++       "without a compositing manager the window is cut to the image");
++
++  setCompositorRunning(dpy, YES);
++  [srv restrictWindow: [w windowNumber] toImage: image];
++  PASS(!isShaped(dpy, xwin),
++       "with a compositing manager the window keeps its full rectangle");
++
++  [w setOpaque: YES];
++  [srv restrictWindow: [w windowNumber] toImage: image];
++  PASS(isShaped(dpy, xwin),
++       "an opaque window is cut to the image also with a compositing manager");
++  [w setOpaque: NO];
++
++  setCompositorRunning(dpy, NO);
++  [srv restrictWindow: [w windowNumber] toImage: image];
++  PASS(isShaped(dpy, xwin),
++       "when the compositing manager is gone the shape comes back");
++
++  PASS(![[(NSView *)[srv dragInfo] window] isOpaque],
++       "the drag image window is not opaque");
++
++  [w close];
++  [w release];
++
++  END_SET("restrictWindow shape")
++
++  [pool release];
++  return 0;
++}

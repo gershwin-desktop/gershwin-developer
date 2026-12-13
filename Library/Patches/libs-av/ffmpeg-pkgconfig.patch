@@ -1,0 +1,26 @@
+--- a/AVFoundation/GNUmakefile.preamble
++++ b/AVFoundation/GNUmakefile.preamble
+@@ -7,7 +7,13 @@
+ FLUIDSYNTH_CFLAGS := $(shell pkg-config --cflags fluidsynth 2>/dev/null)
+ FLUIDSYNTH_LIBS := $(shell pkg-config --libs fluidsynth 2>/dev/null)
+ 
+-ifneq ($(FFMPEG_CFLAGS),)
++# Ask pkg-config whether the libraries exist: where their headers sit in
++# /usr/include (Arch, the BSDs) --cflags prints nothing, which must not
++# turn the FFmpeg backend off.
++FFMPEG_FOUND := $(shell pkg-config --exists libavformat libavcodec libavutil 2>/dev/null && echo yes)
++FLUIDSYNTH_FOUND := $(shell pkg-config --exists fluidsynth 2>/dev/null && echo yes)
++
++ifeq ($(FFMPEG_FOUND),yes)
+ ADDITIONAL_OBJCFLAGS += $(FFMPEG_CFLAGS) -DAVFOUNDATION_HAVE_FFMPEG=1
+ endif
+ 
+@@ -15,7 +21,7 @@
+ AVFoundation_LIBRARIES_DEPEND_UPON += $(FFMPEG_LIBS)
+ endif
+ 
+-ifneq ($(FLUIDSYNTH_CFLAGS),)
++ifeq ($(FLUIDSYNTH_FOUND),yes)
+ ADDITIONAL_OBJCFLAGS += $(FLUIDSYNTH_CFLAGS) -DAVFOUNDATION_HAVE_FLUIDSYNTH=1
+ endif
+ 

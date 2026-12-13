@@ -1,0 +1,38 @@
+diff --git a/Source/GSDragView.m b/Source/GSDragView.m
+index 27580ca..64a440a 100644
+--- a/Source/GSDragView.m
++++ b/Source/GSDragView.m
+@@ -152,6 +152,10 @@ static	GSDragView *sharedDragView = nil;
+       
+       [sharedDragWindow setContentView: self];
+       [sharedDragWindow setBackgroundColor: [NSColor clearColor]];
++      /* The window draws its own transparency, so the backend may leave it
++         uncut and let a compositor blend the image's edges instead of
++         cutting them with a shape mask (-restrictWindow:toImage:). */
++      [sharedDragWindow setOpaque: NO];
+       // Kept alive by the window
+       RELEASE(self);
+     }
+diff --git a/Source/GSSlideView.m b/Source/GSSlideView.m
+index 51ae65c..8ee101e 100644
+--- a/Source/GSSlideView.m
++++ b/Source/GSSlideView.m
+@@ -30,6 +30,7 @@
+ #import <Foundation/NSDebug.h>
+ #import "AppKit/NSApplication.h"
+ #import "AppKit/NSCell.h"
++#import "AppKit/NSColor.h"
+ #import "AppKit/NSEvent.h"
+ #import "AppKit/NSImage.h"
+ #import "AppKit/NSView.h"
+@@ -161,6 +162,10 @@
+       [slideWindow setReleasedWhenClosed: YES];
+       [slideWindow setExcludedFromWindowsMenu: YES];
+       [slideWindow setContentView: self];
++      /* Transparent around the image and not opaque, like the drag window
++         (GSDragView), so the image slides back with the same smooth edges. */
++      [slideWindow setBackgroundColor: [NSColor clearColor]];
++      [slideWindow setOpaque: NO];
+       RELEASE (self);
+     }
+ 
