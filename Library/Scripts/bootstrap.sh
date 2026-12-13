@@ -155,9 +155,10 @@ case "$OS_ID" in
       fi
     done < "$REQUIREMENTS_FILE"
 
+    # NextBSD's own repository has none of these; see nextbsd-freebsd-pkg.sh.
     if [ -n "$missing" ]; then
       echo "Installing:$missing"
-      pkg install -y $missing
+      sh "$SCRIPT_DIR/nextbsd-freebsd-pkg.sh" install -y $missing
     else
       echo "All required packages are already installed."
     fi
