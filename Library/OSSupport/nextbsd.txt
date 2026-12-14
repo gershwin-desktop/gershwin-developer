@@ -43,5 +43,3 @@ xdotool
 alsa-lib
 alsa-seq-server
 alsa-utils
-aspell
-en-aspell
