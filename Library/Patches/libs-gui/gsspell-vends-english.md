@@ -22,5 +22,5 @@ so no language is vended twice.
 
 Requires aspell at configure time and an English dictionary, both in every
 `Library/OSSupport` list (`libaspell-dev` and `aspell-en` on Debian) except
-NextBSD's, which has no aspell package. There GSspell is built without a
-dictionary and Check Spelling cannot check anything.
+NextBSD's, which has no aspell package. There GSspell is built without aspell
+and Check Spelling cannot check anything.
