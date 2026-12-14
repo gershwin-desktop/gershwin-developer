@@ -1,0 +1,23 @@
+diff --git a/Tests/gui/NSMenuView/menuItemAreaInsets.m b/Tests/gui/NSMenuView/menuItemAreaInsets.m
+--- a/Tests/gui/NSMenuView/menuItemAreaInsets.m
++++ b/Tests/gui/NSMenuView/menuItemAreaInsets.m
+@@ -37,6 +37,11 @@
+       SKIP("It looks like GNUstep backend is not yet installed")
+   NS_ENDHANDLER
+ 
++  /* Both measurements are taken with GSTheme's own metrics, so that they
++     differ in the insets only, whichever theme the user has chosen. */
++  GSTheme *saved = RETAIN([GSTheme theme]);
++  [GSTheme setTheme: AUTORELEASE([[GSTheme alloc] initWithBundle: nil])];
++
+   /* The default theme insets nothing. */
+   NSEdgeInsets d = [[GSTheme theme] menuItemAreaInsets];
+   PASS(d.top == 0.0 && d.left == 0.0 && d.bottom == 0.0 && d.right == 0.0,
+@@ -54,7 +59,6 @@
+   NSRect plainItem = [mv rectOfItemAtIndex: 1];
+ 
+   /* Install a theme that insets the item area and measure again. */
+-  GSTheme *saved = RETAIN([GSTheme theme]);
+   [GSTheme setTheme: AUTORELEASE([[PadTheme alloc] initWithBundle: nil])];
+   [mv setNeedsSizing: YES];
+   [mv sizeToFit];
