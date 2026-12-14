@@ -1,0 +1,132 @@
+Backport of upstream gnustep/libs-gui commit 415e14b6c (2026-10-06,
+"Fix a couple of leaked objects when decoding a cell."). Drop this patch
+once the libs-gui pin in Repositories.csv includes that commit.
+
+diff --git a/Source/NSCell.m b/Source/NSCell.m
+index 31f323db5..db95dfd23 100644
+--- a/Source/NSCell.m
++++ b/Source/NSCell.m
+@@ -2872,8 +2872,10 @@ static NSColor *dtxtCol;
+       _action_mask |= NSLeftMouseUpMask;
+       [aDecoder decodeValueOfObjCType: @encode(id) at: &formatter];
+       [self setFormatter: formatter];
++      RELEASE(formatter);
+       [aDecoder decodeValueOfObjCType: @encode(id) at: &menu];
+       [self setMenu: menu];
++      RELEASE(menu);
+       [aDecoder decodeValueOfObjCType: @encode(id) at: &_represented_object];
+ 
+       if (_formatter != nil)
+diff --git a/Tests/gui/NSCell/nonKeyedDecodingLeaks.m b/Tests/gui/NSCell/nonKeyedDecodingLeaks.m
+new file mode 100644
+index 000000000..3a0493b11
+--- /dev/null
++++ b/Tests/gui/NSCell/nonKeyedDecodingLeaks.m
+@@ -0,0 +1,107 @@
++#import "ObjectTesting.h"
++#import <Foundation/NSArchiver.h>
++#import <Foundation/NSAutoreleasePool.h>
++#import <Foundation/NSData.h>
++#import <Foundation/NSFormatter.h>
++#import <AppKit/NSApplication.h>
++#import <AppKit/NSCell.h>
++#import <AppKit/NSMenu.h>
++
++/* A cell decoded from a non-keyed archive must own its formatter and
++ * menu exactly once, so that releasing the cell frees them.
++ */
++
++static int formatterDeallocs = 0;
++static int menuDeallocs = 0;
++
++@interface CountingFormatter : NSFormatter
++@end
++
++@implementation CountingFormatter
++- (void) dealloc
++{
++  formatterDeallocs++;
++  [super dealloc];
++}
++- (NSString *) stringForObjectValue: (id)anObject
++{
++  return [anObject description];
++}
++- (void) encodeWithCoder: (NSCoder *)aCoder
++{
++}
++- (id) initWithCoder: (NSCoder *)aDecoder
++{
++  return [super init];
++}
++@end
++
++@interface CountingMenu : NSMenu
++@end
++
++@implementation CountingMenu
++- (void) dealloc
++{
++  menuDeallocs++;
++  [super dealloc];
++}
++@end
++
++int main()
++{
++  NSAutoreleasePool *arp = [NSAutoreleasePool new];
++  NSAutoreleasePool *pool;
++  NSData *data;
++  NSCell *cell;
++
++  START_SET("NSCell non-keyed decoding leaks")
++
++  NS_DURING
++    {
++      [NSApplication sharedApplication];
++    }
++  NS_HANDLER
++    {
++      if ([[localException name]
++	isEqualToString: NSInternalInconsistencyException])
++	{
++	  SKIP("It looks like GNUstep backend is not yet installed")
++	}
++    }
++  NS_ENDHANDLER
++
++  pool = [NSAutoreleasePool new];
++  cell = [[NSCell alloc] initTextCell: @"cell"];
++  [cell setFormatter: AUTORELEASE([CountingFormatter new])];
++  [cell setMenu: AUTORELEASE([[CountingMenu alloc] initWithTitle: @"menu"])];
++  data = RETAIN([NSArchiver archivedDataWithRootObject: cell]);
++  RELEASE(cell);
++  [pool drain];
++  pool = [NSAutoreleasePool new];
++  formatterDeallocs = 0;
++  menuDeallocs = 0;
++
++  cell = RETAIN([NSUnarchiver unarchiveObjectWithData: data]);
++  PASS([[cell formatter] isKindOfClass: [CountingFormatter class]],
++    "decoded cell has the formatter")
++  PASS([[cell menu] isKindOfClass: [CountingMenu class]],
++    "decoded cell has the menu")
++  [pool drain];
++  pool = [NSAutoreleasePool new];
++  RELEASE(cell);
++  [pool drain];
++  pool = [NSAutoreleasePool new];
++
++  PASS(formatterDeallocs == 1,
++    "formatter is freed with the decoded cell (deallocs %d)", formatterDeallocs)
++  PASS(menuDeallocs == 1,
++    "menu is freed with the decoded cell (deallocs %d)", menuDeallocs)
++
++  [pool drain];
++  RELEASE(data);
++
++  END_SET("NSCell non-keyed decoding leaks")
++
++  [arp drain];
++  return 0;
++}
