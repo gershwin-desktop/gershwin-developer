@@ -1,0 +1,166 @@
+diff --git a/Source/GSToolbarView.m b/Source/GSToolbarView.m
+index 97d5e563d..095be32f4 100644
+--- a/Source/GSToolbarView.m
++++ b/Source/GSToolbarView.m
+@@ -540,14 +540,12 @@ static NSUInteger draggedItemIndex = NSNotFound;
+   return _toolbar;
+ }
+ 
+-- (void) setBorderMask: (unsigned int)borderMask
++- (NSRect) _clipViewRectInsideBorders
+ {
+   NSRect toolbarViewFrame = [self frame];
+   NSRect rect = NSMakeRect(0, 0, toolbarViewFrame.size.width, 
+                            toolbarViewFrame.size.height);
+   
+-  _borderMask = borderMask;
+-  
+   // Take in account the border
+   if (_borderMask & GSToolbarViewBottomBorder)
+     {
+@@ -572,8 +570,26 @@ static NSUInteger draggedItemIndex = NSNotFound;
+       rect = NSMakeRect(rect.origin.x, rect.origin.y, --rect.size.width, 
+                         rect.size.height);
+     }
+-    
+-  [_clipView setFrame: rect];
++  return rect;
++}
++
++- (void) setBorderMask: (unsigned int)borderMask
++{
++  _borderMask = borderMask;
++  [_clipView setFrame: [self _clipViewRectInsideBorders]];
++}
++
++- (void) resizeSubviewsWithOldSize: (NSSize)oldSize
++{
++  NSRect inside;
++  NSRect clipFrame;
++
++  [super resizeSubviewsWithOldSize: oldSize];
++  inside = [self _clipViewRectInsideBorders];
++  clipFrame = [_clipView frame];
++  clipFrame.origin.y = inside.origin.y;
++  clipFrame.size.height = inside.size.height;
++  [_clipView setFrame: clipFrame];
+ }
+ 
+ - (void) setToolbar: (NSToolbar *)toolbar 
+diff --git a/Tests/gui/NSToolbar/clipViewHeight.m b/Tests/gui/NSToolbar/clipViewHeight.m
+new file mode 100644
+index 000000000..0aba45b2b
+--- /dev/null
++++ b/Tests/gui/NSToolbar/clipViewHeight.m
+@@ -0,0 +1,111 @@
++#include "Testing.h"
++
++#include <Foundation/NSAutoreleasePool.h>
++#include <Foundation/NSArray.h>
++#include <Foundation/NSString.h>
++
++#include <AppKit/NSApplication.h>
++#include <AppKit/NSClipView.h>
++#include <AppKit/NSImage.h>
++#include <AppKit/NSToolbar.h>
++#include <AppKit/NSToolbarItem.h>
++#include <AppKit/NSWindow.h>
++
++@class GSToolbarView;
++
++@interface NSToolbar (ClipViewHeightTest)
++- (GSToolbarView *) _toolbarView;
++@end
++
++@interface TBClipDelegate : NSObject
++@end
++
++@implementation TBClipDelegate
++- (NSToolbarItem *) toolbar: (NSToolbar *)tb
++      itemForItemIdentifier: (NSString *)ident
++  willBeInsertedIntoToolbar: (BOOL)flag
++{
++  NSToolbarItem *item = AUTORELEASE([[NSToolbarItem alloc]
++    initWithItemIdentifier: ident]);
++
++  [item setLabel: ident];
++  [item setImage: [NSImage imageNamed: @"NSApplicationIcon"]];
++  return item;
++}
++- (NSArray *) toolbarAllowedItemIdentifiers: (NSToolbar *)tb
++{
++  return [NSArray arrayWithObjects: @"One", @"Two", @"Three", nil];
++}
++- (NSArray *) toolbarDefaultItemIdentifiers: (NSToolbar *)tb
++{
++  return [NSArray arrayWithObjects: @"One", @"Two", @"Three", nil];
++}
++@end
++
++int
++main(int argc, char **argv)
++{
++  START_SET("NSToolbar clip view height")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException])
++      SKIP("It looks like GNUstep backend is not yet installed")
++  NS_ENDHANDLER
++
++  NS_DURING
++    {
++      NSWindow *w = AUTORELEASE([[NSWindow alloc]
++        initWithContentRect: NSMakeRect(100, 100, 500, 200)
++                  styleMask: NSTitledWindowMask | NSResizableWindowMask
++                    backing: NSBackingStoreBuffered
++                      defer: NO]);
++      NSToolbar *t = AUTORELEASE([[NSToolbar alloc]
++        initWithIdentifier: @"clipViewHeight"]);
++      NSView *tv;
++      NSView *clip = nil;
++      NSEnumerator *e;
++      NSView *v;
++      int i;
++      BOOL same = YES;
++
++      [t setDelegate: AUTORELEASE([[TBClipDelegate alloc] init])];
++      [t setDisplayMode: NSToolbarDisplayModeIconOnly];
++      [w setToolbar: t];
++      [w orderFront: nil];
++
++      tv = (NSView *)[t _toolbarView];
++      e = [[tv subviews] objectEnumerator];
++      while ((v = [e nextObject]) != nil)
++        {
++          if ([v isKindOfClass: [NSClipView class]])
++            {
++              clip = v;
++            }
++        }
++      PASS(clip != nil, "the toolbar view has a clip view");
++
++      for (i = 0; i < 14; i++)
++        {
++          NSRect frame = [w frame];
++
++          frame.size.width = 520 - i * 37;
++          [w setFrame: frame display: YES];
++          if ([clip frame].size.height
++              < [tv frame].size.height - 1.0 - 0.0001)
++            {
++              same = NO;
++            }
++        }
++      PASS(same, "the clip view keeps the height of the toolbar view "
++        "through window resizes (%g of %g)", [clip frame].size.height,
++        [tv frame].size.height);
++    }
++  NS_HANDLER
++    PASS(0, "raised %s", [[localException description] UTF8String]);
++  NS_ENDHANDLER
++
++  END_SET("NSToolbar clip view height")
++  return 0;
++}

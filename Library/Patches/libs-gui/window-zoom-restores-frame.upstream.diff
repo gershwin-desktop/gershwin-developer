@@ -1,0 +1,121 @@
+diff --git a/Source/NSWindow.m b/Source/NSWindow.m
+index 6f98c438a..761d2cd99 100644
+--- a/Source/NSWindow.m
++++ b/Source/NSWindow.m
+@@ -95,6 +95,7 @@
+ #import "GSAutoLayoutEngine.h"
+ #import "NSToolbarFrameworkPrivate.h"
+ #import "NSViewPrivate.h"
++#import <objc/runtime.h>
+ #import "NSWindowPrivate.h"
+ 
+ #define GSI_ARRAY_TYPES 0
+@@ -5505,6 +5506,8 @@ current key view.<br />
+   [self zoom: sender];
+ }
+ 
++static char GSZoomUserFrameKey;
++
+ /**
+    Zooms the receiver.   This method calls the delegate method
+    windowShouldZoom:toFrame: to determine if the window should
+@@ -5531,8 +5534,17 @@ current key view.<br />
+     && (fabs(NSMinX(maxRect) - NSMinX(_frame)) < DIST)
+     && (fabs(NSMinY(maxRect) - NSMinY(_frame)) < DIST))
+     {
+-      // Already in zoomed mode, reset user frame, if stored
+-      if (_autosaveName != nil)
++      NSValue *userFrame = objc_getAssociatedObject(self, &GSZoomUserFrameKey);
++
++      if (userFrame != nil)
++        {
++          NSRect frame = [userFrame rectValue];
++
++          objc_setAssociatedObject(self, &GSZoomUserFrameKey, nil,
++                                   OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++          [self setFrame: frame display: YES];
++        }
++      else if (_autosaveName != nil)
+         {
+           [self setFrameUsingName: _autosaveName];
+         }
+@@ -5559,6 +5571,9 @@ current key view.<br />
+       [self saveFrameUsingName: _autosaveName];
+     }
+ 
++  objc_setAssociatedObject(self, &GSZoomUserFrameKey,
++                           [NSValue valueWithRect: _frame],
++                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+   [self setFrame: maxRect display: YES];
+ }
+ 
+diff --git a/Tests/gui/NSWindow/zoom.m b/Tests/gui/NSWindow/zoom.m
+new file mode 100644
+index 000000000..c308faac7
+--- /dev/null
++++ b/Tests/gui/NSWindow/zoom.m
+@@ -0,0 +1,64 @@
++#import "Testing.h"
++#import <Foundation/NSAutoreleasePool.h>
++#import <Foundation/NSGeometry.h>
++#import <AppKit/NSApplication.h>
++#import <AppKit/NSWindow.h>
++
++@interface ZoomDelegate : NSObject
++@end
++
++@implementation ZoomDelegate
++- (NSRect) windowWillUseStandardFrame: (NSWindow *)window
++                         defaultFrame: (NSRect)defaultFrame
++{
++  return NSMakeRect(20, 20, 500, 400);
++}
++@end
++
++int
++main(int argc, const char **argv)
++{
++  START_SET("NSWindow zoom")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException])
++      SKIP("It looks like GNUstep backend is not yet installed")
++  NS_ENDHANDLER
++
++  NS_DURING
++    {
++      NSWindow *w = AUTORELEASE([[NSWindow alloc]
++        initWithContentRect: NSMakeRect(100, 100, 300, 200)
++                  styleMask: NSWindowStyleMaskTitled
++                            | NSWindowStyleMaskResizable
++                    backing: NSBackingStoreBuffered
++                      defer: NO]);
++      ZoomDelegate *d = AUTORELEASE([[ZoomDelegate alloc] init]);
++      NSRect before;
++      NSRect zoomed;
++
++      [w setDelegate: d];
++      before = [w frame];
++
++      [w zoom: nil];
++      zoomed = [w frame];
++      PASS(NSEqualRects(zoomed, before) == NO, "zoom changes the frame");
++
++      [w zoom: nil];
++      PASS(NSEqualRects([w frame], before),
++        "a second zoom of a window without an autosave name restores its frame");
++
++      [w zoom: nil];
++      PASS(NSEqualRects([w frame], zoomed), "a third zoom zooms again");
++
++      [w setDelegate: nil];
++    }
++  NS_HANDLER
++    PASS(0, "zoom raised %s", [[localException description] UTF8String]);
++  NS_ENDHANDLER
++
++  END_SET("NSWindow zoom")
++  return 0;
++}
