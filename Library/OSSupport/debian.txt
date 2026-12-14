@@ -29,6 +29,7 @@ libc6-dev
 libcurl4-openssl-dev
 curl
 libdbus-1-dev
+libacl1-dev
 libssl-dev
 libpam0g-dev
 libxcb1-dev
