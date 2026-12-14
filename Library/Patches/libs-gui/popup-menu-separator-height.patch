@@ -1,0 +1,128 @@
+diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
+--- a/Source/NSMenuView.m
++++ b/Source/NSMenuView.m
+@@ -1299,7 +1299,12 @@
+ 
+       if (_horizontal == NO)
+         {
+-          f = cellFrame.size.height * (items - 1);
++          /* Separators are lower than items (see -heightForItem:), so the
++             menu is as high as its items together, not items times the
++             height of one. */
++          f = [self convertSizeToBase:
++                      NSMakeSize(0, [self totalHeight])].height
++            - cellFrame.size.height;
+           popUpFrame.size.height += f + borderOffsetInBaseCoords;
+           popUpFrame.origin.y -= f;
+           popUpFrame.size.width += borderOffsetInBaseCoords;
+@@ -1319,8 +1324,15 @@
+           // Compute position for popups, if needed
+           if (selectedItemIndex != -1) 
+             {
++              CGFloat above = 0;
++              NSInteger i;
++
++              for (i = 0; i < selectedItemIndex; i++)
++                {
++                  above += [self heightForItem: i];
++                }
+               popUpFrame.origin.y
+-                  += cellFrame.size.height * selectedItemIndex;
++                  += [self convertSizeToBase: NSMakeSize(0, above)].height;
+             }
+         }
+       else
+diff --git a/Tests/gui/NSMenuView/popUpSeparators.m b/Tests/gui/NSMenuView/popUpSeparators.m
+new file mode 100644
+--- /dev/null
++++ b/Tests/gui/NSMenuView/popUpSeparators.m
+@@ -0,0 +1,89 @@
++/* A pop-up menu is attached so that the selected item covers the pop-up
++   button.  Separators are lower than items (-[GSTheme menuSeparatorHeight]),
++   so the menu window is as high as its items and separators together, and
++   the selected item lies as far from the top as the rows above it are high.
++   Attaching a menu needs the backend, so the body is guarded. */
++#import "Testing.h"
++#import <AppKit/NSApplication.h>
++#import <AppKit/NSMenu.h>
++#import <AppKit/NSMenuView.h>
++#import <AppKit/NSWindow.h>
++#import <GNUstepGUI/GSTheme.h>
++
++@interface ThinSeparatorTheme : GSTheme
++@end
++
++@implementation ThinSeparatorTheme
++- (NSString *) name
++{
++  return @"ThinSeparatorTheme";
++}
++- (CGFloat) menuSeparatorHeight
++{
++  return 1.0;
++}
++@end
++
++static NSMenuView *
++attachedMenu(BOOL separators, NSInteger selected)
++{
++  NSMenu *menu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"M"]);
++  NSArray *titles = [NSArray arrayWithObjects: @"A", @"B", @"C", @"D", @"E", nil];
++  NSUInteger i;
++  NSMenuView *mv;
++
++  for (i = 0; i < [titles count]; i++)
++    {
++      if (separators && (i == 2 || i == 4))
++        {
++          [menu addItem: [NSMenuItem separatorItem]];
++        }
++      [menu addItemWithTitle: [titles objectAtIndex: i]
++                      action: NULL
++               keyEquivalent: @""];
++    }
++  mv = [menu menuRepresentation];
++  [mv setNeedsSizing: YES];
++  [mv setWindowFrameForAttachingToRect: NSMakeRect(100, 300, 120, 22)
++                              onScreen: nil
++                         preferredEdge: NSMinYEdge
++                     popUpSelectedItem: selected];
++  return mv;
++}
++
++int main(int argc, const char **argv)
++{
++  CREATE_AUTORELEASE_POOL(arp);
++
++  START_SET("NSMenuView pop-up menus with separators")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException])
++      SKIP("It looks like GNUstep backend is not yet installed")
++  NS_ENDHANDLER
++
++  GSTheme *saved = RETAIN([GSTheme theme]);
++  [GSTheme setTheme: AUTORELEASE([[ThinSeparatorTheme alloc] initWithBundle: nil])];
++
++  NSMenuView *plain = attachedMenu(NO, 0);
++  NSMenuView *separated = attachedMenu(YES, 0);
++  PASS([[separated window] frame].size.height
++         - [[plain window] frame].size.height == 2.0,
++       "two separators make the menu window two separator heights higher");
++
++  NSMenuView *third = attachedMenu(YES, 3);
++  NSRect item = [third convertRect: [third rectOfItemAtIndex: 3] toView: nil];
++  NSPoint origin = [[third window] convertBaseToScreen: item.origin];
++  PASS(origin.y == 300.0,
++       "the selected item below a separator covers the pop-up button");
++
++  [GSTheme setTheme: saved];
++  RELEASE(saved);
++
++  END_SET("NSMenuView pop-up menus with separators")
++
++  DESTROY(arp);
++  return 0;
++}
