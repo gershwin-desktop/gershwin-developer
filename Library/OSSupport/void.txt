@@ -51,3 +51,4 @@ glu-devel
 alsa-lib-devel
 aspell-devel
 aspell-en
+bluez

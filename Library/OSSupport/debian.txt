@@ -79,3 +79,5 @@ libasound2-dev
 # vends as English and AmericanEnglish.
 libaspell-dev
 aspell-en
+# The Bluetooth pane and menu extra drive BlueZ through bluetoothctl.
+bluez

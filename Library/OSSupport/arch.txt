@@ -43,3 +43,5 @@ xdotool
 alsa-lib
 aspell
 aspell-en
+bluez
+bluez-utils
