@@ -1,16 +1,5 @@
 # spell-checker-unavailable-alert.patch
 
-Why: when no spell checker can be started for the language `NSSpellChecker`
-asks for, libs-gui only logged "Failed to contact spell checker for language
-..." and Check Spelling did nothing visible. That happens when no service
-vends the language (no dictionary for it was installed), and on the Windows
-bundle, which ships GSspell without the aspell dictionaries: GSspell finds no
-dictionary, registers no language and exits.
+Why: when no spell checker can be started for the language `NSSpellChecker` asks for, libs-gui only logged "Failed to contact spell checker for language ..." and Check Spelling did nothing visible. That happens when no service vends the language (no dictionary installed), and on the Windows bundle, which ships GSspell without the aspell dictionaries: GSspell finds no dictionary, registers no language and exits. Every such failure ends in `-_launchSpellCheckerForLanguage:` getting no proxy, so the patch shows a "Spelling Unavailable" alert there, naming the language and saying a spell checker for it needs to be installed. It is shown once per language and process, because continuous checking asks again on every change to the text, and not when the user set `GSDisableSpellCheckerServer`, which returns before this point.
 
-Every such failure ends in `-_launchSpellCheckerForLanguage:` getting no
-proxy, so the patch shows an alert there, "Spelling Unavailable", naming the
-language and saying that a spell checker for it needs to be installed. It is
-shown once per language and process, because continuous checking asks for
-the server again on every change to the text. It is not shown when the user
-turned spell checking off with `GSDisableSpellCheckerServer`, which returns
-before this point.
+Kept local: a modal alert raised from inside library code is a policy change for every application and test run, not a bug fix. Run against master with `-checkSpellingOfString:...language:` and no spell server (the situation of upstream CI, which has no GSspell dictionaries), the call returns at once after logging; with the patch the process blocks in a modal alert until someone clicks OK (observed: stuck until killed after 30 s), so a headless test or a server-side use of NSSpellChecker would hang. Maintainers will also object that the string needs translations in every language, that it hard-codes aspell (applications decide how to tell the user; `GSDisableSpellCheckerServer` and the log line exist for this). The packaging cause (no dictionary vended) is better fixed where the language list comes from, cf. our open gnustep/libs-gui#1070 (GSspell: vend the English language next to AmericanEnglish), and by shipping dictionaries in the Windows bundle. Checked: no upstream PR or issue covers an alert here (searched NSSpellChecker, spell checker; only #869, #1070, #115 hit).

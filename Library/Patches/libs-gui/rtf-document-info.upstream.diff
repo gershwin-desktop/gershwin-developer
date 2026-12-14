@@ -1,0 +1,318 @@
+diff --git a/Tests/gui/NSAttributedString/rtfDocumentInfo.m b/Tests/gui/NSAttributedString/rtfDocumentInfo.m
+new file mode 100644
+index 000000000..fede1bbdd
+--- /dev/null
++++ b/Tests/gui/NSAttributedString/rtfDocumentInfo.m
+@@ -0,0 +1,98 @@
++/* Tests that the RTF converter keeps the document information (title,
++ * author, subject, keywords, comment, company, copyright) and the read-only
++ * flag when an attributed string is written as RTF and read back, and that
++ * none of it ends up in the text.
++ */
++#include "Testing.h"
++
++#include <Foundation/NSArray.h>
++#include <Foundation/NSAutoreleasePool.h>
++#include <Foundation/NSData.h>
++#include <Foundation/NSDictionary.h>
++#include <Foundation/NSValue.h>
++#include <AppKit/NSApplication.h>
++#include <AppKit/NSAttributedString.h>
++
++int main()
++{
++  NSAutoreleasePool *arp = [NSAutoreleasePool new];
++  NSAttributedString *text;
++  NSAttributedString *read;
++  NSDictionary *info;
++  NSDictionary *readInfo = nil;
++  NSData *rtf;
++  NSString *rtfString;
++
++  START_SET("RTF document information")
++
++  NS_DURING
++    {
++      [NSApplication sharedApplication];
++    }
++  NS_HANDLER
++    {
++      if ([[localException name] isEqualToString: NSInternalInconsistencyException])
++        SKIP("It looks like GNUstep backend is not yet installed")
++    }
++  NS_ENDHANDLER
++
++  text = [[[NSAttributedString alloc] initWithString: @"Body text"]
++           autorelease];
++  info = [NSDictionary dictionaryWithObjectsAndKeys:
++    @"A Title", NSTitleDocumentAttribute,
++    @"Jane {Doe}", NSAuthorDocumentAttribute,
++    @"Tests", NSSubjectDocumentAttribute,
++    [NSArray arrayWithObjects: @"rtf", @"info", nil], NSKeywordsDocumentAttribute,
++    @"Grüße 日本", NSCommentDocumentAttribute,
++    @"Example Inc.", NSCompanyDocumentAttribute,
++    @"2026", NSCopyrightDocumentAttribute,
++    [NSNumber numberWithInt: 1], NSReadOnlyDocumentAttribute,
++    nil];
++
++  rtf = [text RTFFromRange: NSMakeRange(0, [text length])
++        documentAttributes: info];
++  rtfString = [[[NSString alloc] initWithData: rtf
++                                     encoding: NSASCIIStringEncoding]
++                autorelease];
++  PASS([rtfString rangeOfString: @"{\\info{\\title A Title}"].location
++       != NSNotFound, "the title is written in the info group");
++  PASS([rtfString rangeOfString: @"\\readonlydoc1"].location != NSNotFound,
++       "the read-only flag is written");
++
++  read = [[[NSAttributedString alloc] initWithRTF: rtf
++                               documentAttributes: &readInfo] autorelease];
++  PASS_EQUAL([read string], @"Body text",
++             "the information does not become text");
++  PASS_EQUAL([readInfo objectForKey: NSTitleDocumentAttribute], @"A Title",
++             "the title is read back");
++  PASS_EQUAL([readInfo objectForKey: NSAuthorDocumentAttribute], @"Jane {Doe}",
++             "braces in a value are read back");
++  PASS_EQUAL([readInfo objectForKey: NSSubjectDocumentAttribute], @"Tests",
++             "the subject is read back");
++  PASS_EQUAL([readInfo objectForKey: NSKeywordsDocumentAttribute],
++             ([NSArray arrayWithObjects: @"rtf", @"info", nil]),
++             "the keywords are read back as a list");
++  PASS_EQUAL([readInfo objectForKey: NSCommentDocumentAttribute],
++             @"Grüße 日本",
++             "a comment outside ASCII is read back");
++  PASS_EQUAL([readInfo objectForKey: NSCompanyDocumentAttribute], @"Example Inc.",
++             "the company is read back");
++  PASS_EQUAL([readInfo objectForKey: NSCopyrightDocumentAttribute], @"2026",
++             "the copyright is read back");
++  PASS([[readInfo objectForKey: NSReadOnlyDocumentAttribute] intValue] == 1,
++       "the read-only flag is read back");
++
++  rtf = [text RTFFromRange: NSMakeRange(0, [text length])
++        documentAttributes: [NSDictionary dictionary]];
++  rtfString = [[[NSString alloc] initWithData: rtf
++                                     encoding: NSASCIIStringEncoding]
++                autorelease];
++  PASS([rtfString rangeOfString: @"\\info"].location == NSNotFound
++       && [rtfString rangeOfString: @"\\readonlydoc"].location == NSNotFound,
++       "a document without information writes none");
++
++  END_SET("RTF document information")
++
++  DESTROY(arp);
++  return 0;
++}
+diff --git a/TextConverters/RTF/RTFConsumer.h b/TextConverters/RTF/RTFConsumer.h
+index 8888b6133..426c961e0 100644
+--- a/TextConverters/RTF/RTFConsumer.h
++++ b/TextConverters/RTF/RTFConsumer.h
+@@ -44,6 +44,10 @@
+   NSMutableAttributedString *result;
+   Class _class;
+   int ignore;
++  int depth;
++  int infoDepth;
++  NSString *infoKey;
++  NSMutableString *infoText;
+ }
+ 
+ @end
+diff --git a/TextConverters/RTF/RTFConsumer.m b/TextConverters/RTF/RTFConsumer.m
+index facf2d6ef..25305004c 100644
+--- a/TextConverters/RTF/RTFConsumer.m
++++ b/TextConverters/RTF/RTFConsumer.m
+@@ -405,6 +405,8 @@ static BOOL classInheritsFromNSMutableAttributedString (Class c)
+   RELEASE(colours);
+   RELEASE(result);
+   RELEASE(documentAttributes);
++  RELEASE(infoKey);
++  RELEASE(infoText);
+   [super dealloc];
+ }
+ 
+@@ -628,6 +630,11 @@ static BOOL classInheritsFromNSMutableAttributedString (Class c)
+   NSRange insertionRange = NSMakeRange(oldPosition,0);
+   NSMutableDictionary *attributes;
+ 
++  if (infoText != nil)
++    {
++      [infoText appendString: string];
++      return;
++    }
+   if (!ignore && textlen)
+     {
+       RTFAttribute* attr = [self attr];
+@@ -842,11 +849,64 @@ void GSRTFerror (void *ctxt, void *lctxt, const char *msg)
+   NSDebugLLog(@"RTFParser",@"Syntax error in RTF: %s", msg);
+ }
+ 
++#define INFOKEY ((RTFConsumer *)ctxt)->infoKey
++#define INFOTEXT ((RTFConsumer *)ctxt)->infoText
++#define INFODEPTH ((RTFConsumer *)ctxt)->infoDepth
++#define DEPTH ((RTFConsumer *)ctxt)->depth
++
++static NSString *infoAttributeForWord(const char *word)
++{
++  if (strcmp(word, "title") == 0)
++    {
++      return NSTitleDocumentAttribute;
++    }
++  if (strcmp(word, "subject") == 0)
++    {
++      return NSSubjectDocumentAttribute;
++    }
++  if (strcmp(word, "author") == 0)
++    {
++      return NSAuthorDocumentAttribute;
++    }
++  if (strcmp(word, "keywords") == 0)
++    {
++      return NSKeywordsDocumentAttribute;
++    }
++  if (strcmp(word, "doccomm") == 0)
++    {
++      return NSCommentDocumentAttribute;
++    }
++  if (strcmp(word, "company") == 0)
++    {
++      return NSCompanyDocumentAttribute;
++    }
++  if (strcmp(word, "copyright") == 0)
++    {
++      return NSCopyrightDocumentAttribute;
++    }
++  return nil;
++}
++
+ void GSRTFgenericRTFcommand (void *ctxt, RTFcmd cmd)
+ {
++  NSString *key;
++
+   NSDebugLLog(@"RTFParser", @"encountered rtf cmd:%s", cmd.name);
+   if (!cmd.isEmpty) 
+     NSDebugLLog(@"RTFParser", @" argument is %d\n", cmd.parameter);
++
++  if (strcmp(cmd.name, "readonlydoc") == 0)
++    {
++      [DOCUMENTATTRIBUTES
++        setObject: [NSNumber numberWithInt: cmd.isEmpty ? 1 : cmd.parameter]
++           forKey: NSReadOnlyDocumentAttribute];
++    }
++  else if ((key = infoAttributeForWord(cmd.name)) != nil && INFOKEY == nil)
++    {
++      ASSIGN(INFOKEY, key);
++      ASSIGN(INFOTEXT, [NSMutableString string]);
++      INFODEPTH = DEPTH;
++    }
+ }
+ 
+ //Start: we're doing some initialization
+@@ -869,6 +929,7 @@ int GSRTFgetPosition(void *ctxt)
+ 
+ void GSRTFopenBlock (void *ctxt, BOOL ignore)
+ {
++  DEPTH++;
+   if (!IGNORE)
+     {
+       [(RTFConsumer *)ctxt push];
+@@ -882,6 +943,33 @@ void GSRTFopenBlock (void *ctxt, BOOL ignore)
+ 
+ void GSRTFcloseBlock (void *ctxt, BOOL ignore)
+ {
++  if (INFOKEY != nil && DEPTH == INFODEPTH)
++    {
++      id value = [NSString stringWithString: INFOTEXT];
++
++      if ([INFOKEY isEqualToString: NSKeywordsDocumentAttribute])
++        {
++          NSMutableArray *keywords = [NSMutableArray array];
++          NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
++          NSEnumerator *e = [[value componentsSeparatedByString: @","]
++                              objectEnumerator];
++          NSString *keyword;
++
++          while ((keyword = [e nextObject]) != nil)
++            {
++              keyword = [keyword stringByTrimmingCharactersInSet: space];
++              if ([keyword length] > 0)
++                {
++                  [keywords addObject: keyword];
++                }
++            }
++          value = keywords;
++        }
++      [DOCUMENTATTRIBUTES setObject: value forKey: INFOKEY];
++      DESTROY(INFOKEY);
++      DESTROY(INFOTEXT);
++    }
++  DEPTH--;
+   if (ignore)
+     {
+       IGNORE--;
+diff --git a/TextConverters/RTF/RTFProducer.m b/TextConverters/RTF/RTFProducer.m
+index bcab76575..16fbfb0ea 100644
+--- a/TextConverters/RTF/RTFProducer.m
++++ b/TextConverters/RTF/RTFProducer.m
+@@ -58,6 +58,7 @@
+                        attributes: (NSDictionary *)attributes;
+ 
+ - (NSString *)_ASCIIfiedString: (NSString *)string;
++- (NSString *)_infoGroup;
+ - (NSString *)_headerString;
+ - (NSString *)_trailerString;
+ - (NSString *)_bodyString;
+@@ -318,6 +319,41 @@
+     }
+ }
+ 
++- (NSString *)_infoGroup
++{
++  NSString *words[][2] = {
++    {NSTitleDocumentAttribute, @"\\title "},
++    {NSSubjectDocumentAttribute, @"\\subject "},
++    {NSAuthorDocumentAttribute, @"\\author "},
++    {NSKeywordsDocumentAttribute, @"\\keywords "},
++    {NSCommentDocumentAttribute, @"\\doccomm "},
++    {NSCompanyDocumentAttribute, @"\\*\\company "},
++    {NSCopyrightDocumentAttribute, @"\\*\\copyright "}
++  };
++  NSMutableString *group = [NSMutableString string];
++  unsigned int i;
++
++  for (i = 0; i < sizeof(words) / sizeof(words[0]); i++)
++    {
++      id value = [docDict objectForKey: words[i][0]];
++
++      if ([value isKindOfClass: [NSArray class]])
++        {
++          value = [value componentsJoinedByString: @", "];
++        }
++      if ([value length] > 0)
++        {
++          [group appendFormat: @"{%@%@}", words[i][1],
++                 [self _stringWithRTFCharacters: value]];
++        }
++    }
++  if ([group length] == 0)
++    {
++      return @"";
++    }
++  return [NSString stringWithFormat: @"{\\info%@}\n", group];
++}
++
+ - (NSString *)documentAttributes
+ {
+   if (docDict)
+@@ -328,6 +364,12 @@
+ 
+       result = (NSMutableString *)[NSMutableString string];
+ 
++      [result appendString: [self _infoGroup]];
++      if ([[docDict objectForKey: NSReadOnlyDocumentAttribute] intValue] > 0)
++        {
++          [result appendString: @"\\readonlydoc1"];
++        }
++
+       if ((val = [docDict objectForKey: PAPERSIZE]))
+         {
+           NSSize size = [val sizeValue];

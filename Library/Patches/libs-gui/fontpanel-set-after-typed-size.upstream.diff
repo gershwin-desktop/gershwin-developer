@@ -1,0 +1,12 @@
+diff --git a/Source/NSFontPanel.m b/Source/NSFontPanel.m
+index 5f531e918..f9f064d36 100644
+--- a/Source/NSFontPanel.m
++++ b/Source/NSFontPanel.m
+@@ -946,6 +946,7 @@ autoresize(CGFloat oldContainerSize, CGFloat newContainerSize,
+   // The set button has been pushed
+   NSFontManager *fm = [NSFontManager sharedFontManager];
+ 
++  [self makeFirstResponder: self];
+   [fm modifyFontViaPanel: self];
+ }
+ 

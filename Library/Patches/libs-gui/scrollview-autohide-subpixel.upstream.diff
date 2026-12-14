@@ -1,0 +1,43 @@
+diff --git a/Source/NSScrollView.m b/Source/NSScrollView.m
+index 7f71dbfe9..3903c3b31 100644
+--- a/Source/NSScrollView.m
++++ b/Source/NSScrollView.m
+@@ -1901,6 +1901,7 @@ GSOppositeEdge(NSRectEdge edge)
+   CGFloat footprint;
+   CGFloat availWidth;
+   CGFloat availHeight;
++  const CGFloat fitTolerance = 0.001;
+   BOOL needsVert;
+   BOOL needsHoriz;
+ 
+@@ -1915,8 +1916,10 @@ GSOppositeEdge(NSRectEdge edge)
+                        boolForKey: @"GSScrollViewNoInnerBorder"] ? 0.0 : 1.0;
+   footprint = scrollerWidth + innerBorderWidth;
+ 
+-  availWidth = clipSize.width + (_hasVertScroller ? footprint : 0.0);
+-  availHeight = clipSize.height + (_hasHorizScroller ? footprint : 0.0);
++  availWidth = clipSize.width + (_hasVertScroller ? footprint : 0.0)
++    + fitTolerance;
++  availHeight = clipSize.height + (_hasHorizScroller ? footprint : 0.0)
++    + fitTolerance;
+ 
+   /* Only an axis that the client asked to scroll may get a scroller. Gating
+      each axis by its requested flag also keeps a disabled axis out of the
+diff --git a/Tests/gui/NSScrollView/autohidesScrollers.m b/Tests/gui/NSScrollView/autohidesScrollers.m
+index 9839502b1..e97d874d1 100644
+--- a/Tests/gui/NSScrollView/autohidesScrollers.m
++++ b/Tests/gui/NSScrollView/autohidesScrollers.m
+@@ -70,6 +70,13 @@ main(int argc, const char **argv)
+       PASS(hasVert == NO && hasHoriz == NO,
+         "no scrollers are shown when the document fits");
+ 
++      /* A document view that fills the clip view can come out a hair larger
++         than it through floating point rounding; that is not overflow. */
++      layoutScrollView(frame, NSMakeSize(800.00001, 600.00001), YES, YES,
++                       &hasVert, &hasHoriz);
++      PASS(hasVert == NO && hasHoriz == NO,
++        "a document larger than the clip view by rounding needs no scroller");
++
+       /* The getter reports the configured setting, not the autohidden
+          visibility, as on macOS. */
+       {
