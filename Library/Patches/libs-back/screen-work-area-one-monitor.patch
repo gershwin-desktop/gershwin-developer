@@ -1,0 +1,39 @@
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -5307,16 +5307,10 @@
+ 		      crtc_info->width,
+ 		      crtc_info->height);
+ 		  /* The WM work area (_NET_WORKAREA) is only valid for the
+-		   * composite display, not per-monitor.  Use it for the
+-		   * single-monitor case; otherwise default to the full frame. */
+-		  if (1 == monitorsCount && workAreas != nil)
+-		    {
+-		      monitors[mi].workArea = [[workAreas firstObject] rectValue];
+-		    }
+-		  else
+-		    {
+-		      monitors[mi].workArea = monitors[mi].frame;
+-		    }
++		   * composite display, not per-monitor, so it is applied
++		   * below once the monitors in use are counted; until then
++		   * every monitor offers its full frame. */
++		  monitors[mi].workArea = monitors[mi].frame;
+                   /* Add monitor ID (index in monitors array).
+                    * Put primary monitor ID at index 0 since
+ 		   * NSScreen gets this as main screen if application
+@@ -5338,6 +5332,15 @@
+             }
+ 
+           monitorsCount = mi;
++          /* Only now is monitorsCount the number of monitors in use;
++           * before, it was the number of outputs, which counts every
++           * connector the graphics card has, so a single screen on a
++           * card with more than one connector never got the work area
++           * and windows were placed under a panel or a menu bar. */
++          if (1 == monitorsCount && workAreas != nil)
++            {
++              monitors[0].workArea = [[workAreas firstObject] rectValue];
++            }
+           for (i = 1; i < monitorsCount; i++)
+             {
+               if (!NSEqualSizes(monitors[i].resolution,
