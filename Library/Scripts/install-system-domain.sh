@@ -495,6 +495,11 @@ build_libsgui() {
   patch.sh libs-gui
 
   cd "$REPOS_DIR/libs-gui"
+  # Without movie support: it links the ffmpeg libraries into libgnustep-gui
+  # and so loads about a hundred libraries more into every application, for
+  # GSMovieView and GSAudioPlayer, which nothing in Gershwin uses (NSMovieView
+  # does not play through them).  Sound (NSSound) is built either way.
+  GUI_CONFIGURE_FLAGS="$BUILD_FLAG --disable-movie"
   if [ "$NEXTBSD" -eq 1 ]; then
     # NextBSD's ICU is Apple's libicucore: headers in /usr/include/icucore,
     # library in /usr/lib/system, described by icu-i18n.pc. libs-gui's configure
@@ -505,10 +510,10 @@ build_libsgui() {
     # link of libgnustep-gui fails. Passing the cflags lets the pkg-config path
     # succeed (ICU_LIBS = -L/usr/lib/system -licucore); configure also records
     # them in config.make (CONFIG_SYSTEM_INCL) for the build.
-    PKG_CONFIG_PATH="$BASE_PKG_CONFIG_PATH" ICU_CONFIG=no ./configure $BUILD_FLAG \
+    PKG_CONFIG_PATH="$BASE_PKG_CONFIG_PATH" ICU_CONFIG=no ./configure $GUI_CONFIGURE_FLAGS \
       CPPFLAGS="$(PKG_CONFIG_PATH="$BASE_PKG_CONFIG_PATH" pkg-config --cflags icu-i18n)"
   else
-    ./configure $BUILD_FLAG
+    ./configure $GUI_CONFIGURE_FLAGS
   fi
   if [ "$WINDOWS" -eq 1 ]; then
     $MAKE_CMD -j"$CPUS" OBJCFLAGS="$WIN_OBJCFLAGS" || exit 1
