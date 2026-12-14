@@ -66,3 +66,55 @@ diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
    NS_HANDLER
      [_window _releaseMouse: self];
      [localException raise];
+diff --git a/Tests/gui/NSMenuView/submenuPrecedence.m b/Tests/gui/NSMenuView/submenuPrecedence.m
+--- a/Tests/gui/NSMenuView/submenuPrecedence.m
++++ b/Tests/gui/NSMenuView/submenuPrecedence.m
+@@ -16,7 +16,8 @@
+ 
+ @interface NSMenuView (TrackingPrivate)
+ - (BOOL) _trackWithEvent: (NSEvent *)event
+-        startingMenuView: (NSMenuView *)mainWindowMenuView;
++        startingMenuView: (NSMenuView *)mainWindowMenuView
++         finishOnMouseUp: (BOOL)finishOnMouseUp;
+ @end
+ 
+ /* Only the menu view the test starts tracking in runs the real loop; any
+@@ -27,7 +28,8 @@
+ static NSMenuView *handedTo;
+ 
+ static BOOL
+-recordingTrack(id self, SEL _cmd, NSEvent *event, NSMenuView *main)
++recordingTrack(id self, SEL _cmd, NSEvent *event, NSMenuView *main,
++               BOOL finishOnMouseUp)
+ {
+   if (self != startView)
+     {
+@@ -37,8 +39,8 @@
+         }
+       return NO;
+     }
+-  return ((BOOL (*)(id, SEL, NSEvent *, NSMenuView *))originalTrack)
+-    (self, _cmd, event, main);
++  return ((BOOL (*)(id, SEL, NSEvent *, NSMenuView *, BOOL))originalTrack)
++    (self, _cmd, event, main, finishOnMouseUp);
+ }
+ 
+ static NSMenu *
+@@ -118,7 +120,7 @@
+   postMouseUp();
+   handedTo = nil;
+   startView = middle;
+-  [middle _trackWithEvent: down startingMenuView: nil];
++  [middle _trackWithEvent: down startingMenuView: nil finishOnMouseUp: NO];
+   drainEvents();
+   return handedTo;
+ }
+@@ -155,7 +157,7 @@
+   NSMenuView *middleView = (NSMenuView *)[middle menuRepresentation];
+   NSMenuView *deepestView = (NSMenuView *)[deepest menuRepresentation];
+   Method m = class_getInstanceMethod([NSMenuView class],
+-                                     @selector(_trackWithEvent:startingMenuView:));
++                                     @selector(_trackWithEvent:startingMenuView:finishOnMouseUp:));
+ 
+   originalTrack = method_setImplementation(m, (IMP)recordingTrack);
+ 
