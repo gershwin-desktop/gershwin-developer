@@ -1,0 +1,70 @@
+--- a/Source/x11/XGServer.m
++++ b/Source/x11/XGServer.m
+@@ -522,6 +522,11 @@
+   XRRSelectInput(dpy, RootWindow(dpy, defScreen),
+     RRScreenChangeNotifyMask | RROutputPropertyNotifyMask);
+ #endif
++  /* The window manager changes _NET_WORKAREA whenever a panel or a menu
++     bar reserves or frees space, often after an application has started
++     (the menu bar application itself reserves its strip only once it is
++     up); the work area is read again when it does. */
++  XSelectInput(dpy, RootWindow(dpy, defScreen), PropertyChangeMask);
+   return self;
+ }
+ 
+--- a/Source/x11/XGServerEvent.m
++++ b/Source/x11/XGServerEvent.m
+@@ -196,6 +196,7 @@
+ - (void) styleoffsets: (float *) l : (float *) r : (float *) t : (float *) b
+                      : (unsigned int) style : (Window) win;
+ - (NSRect) _XWinRectToOSWinRect: (NSRect)r for: (void*)windowNumber;
++- (void) _workAreaChanged;
+ @end
+ 
+ @implementation XGServer (EventOps)
+@@ -1676,6 +1677,20 @@
+         NSDebugLLog(@"NSEvent", @"%lu PropertyNotify - '%s'\n",
+                     xEvent.xproperty.window,
+                     XGetAtomName(dpy, xEvent.xproperty.atom));
++	if (xEvent.xproperty.window == RootWindow(dpy, defScreen))
++	  {
++	    static Atom workAreaAtom = None;
++
++	    if (workAreaAtom == None)
++	      {
++		workAreaAtom = XInternAtom(dpy, "_NET_WORKAREA", False);
++	      }
++	    if (xEvent.xproperty.atom == workAreaAtom)
++	      {
++		[self _workAreaChanged];
++	      }
++	    break;
++	  }
+ 	/* New frame extents (the window manager drew the title bar for
+ 	   another monitor) change the frame around the same client area;
+ 	   tell the gui so its frame and content stay in step. */
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -5483,6 +5483,22 @@
+   return boundsRect;
+ }
+ 
++/* The work area of a single monitor follows _NET_WORKAREA; with more than
++ * one the property describes their union, which is not used (see
++ * -screenList). */
++- (void) _workAreaChanged
++{
++  NSArray *workAreas;
++
++  if (monitors == NULL || monitorsCount != 1)
++    {
++      return;
++    }
++  workAreas = _workAreas(dpy, [self xDisplayRootWindow], xScreenSize.height);
++  monitors[0].workArea = (workAreas != nil)
++    ? [[workAreas firstObject] rectValue] : monitors[0].frame;
++}
++
+ - (NSRect) workAreaForScreen: (int)screen
+ {
+   NSRect workRect = NSZeroRect;
