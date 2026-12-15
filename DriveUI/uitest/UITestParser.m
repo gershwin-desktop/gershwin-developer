@@ -828,6 +828,14 @@ case DDSRoleLabel:                        return @"NSTextField";
                 }
               if ([words count] > 0 && [[words objectAtIndex: 0] isEqualToString: @"exists"])
                 [words removeObjectAtIndex: 0];
+              /* "text [contains]" is not a role; left in place it hides the
+               * trailing timeout clause, so the wait would use the default. */
+              if ([words count] > 0 && [[words objectAtIndex: 0] isEqualToString: @"text"])
+                {
+                  [words removeObjectAtIndex: 0];
+                  if ([words count] > 0 && [[words objectAtIndex: 0] isEqualToString: @"contains"])
+                    [words removeObjectAtIndex: 0];
+                }
               cmd.role = ([words count] > 0) ? UITestRoleFromName([words objectAtIndex: 0]) : DDSRoleAny;
               if ([words count] > 0 && cmd.role != DDSRoleAny) [words removeObjectAtIndex: 0];
               cmd.string = str1;
@@ -878,11 +886,12 @@ case DDSRoleLabel:                        return @"NSTextField";
           if ([words count] > 0 && [[words objectAtIndex: 0] isEqualToString: @"text"])
             {
               [words removeObjectAtIndex: 0];
+              /* Without the text, "assert [not] text" would match any widget. */
+              cmd.string = str1;
               if ([words count] > 0 && [[words objectAtIndex: 0] isEqualToString: @"contains"])
                 {
                   cmd.assertKind = DDSAssertContains;
                   [words removeObjectAtIndex: 0];
-                  cmd.string = str1;
                 }
             }
           else
