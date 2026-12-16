@@ -16,3 +16,5 @@ before: 36.0 ms   after: 16.0 ms
 This builds GSMovieView, GSAudioPlayer and GSAVUtils as an AVCodec.nsmovie bundle in Tools/movie, like the .nssound bundles in Tools/sound. NSMovieView and NSMovie load it from Library/Bundles the first time they need it. With the bundle installed, `[[NSMovieView alloc] initWithFrame:]` still returns a GSMovieView and plays an H.264/AAC test clip; libavcodec is mapped only after that first use. The configure check no longer leaves the movie libraries in LIBS.
 
 cc @pkgdemon
+
+Upstream: https://github.com/gnustep/libs-gui/pull/1079 (branch probonopd:fix-movie-codecs-on-demand)

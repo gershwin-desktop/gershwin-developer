@@ -12,3 +12,5 @@ Raspberry Pi 5       75.8 ms                 0.19 ms
 This uses `XRRGetScreenResourcesCurrent`, which returns the configuration the server already has (GTK and Qt query screens the same way). NSScreen frames are unchanged. On the Raspberry Pi 5, TextEdit's first window now appears after 334 ms instead of 491 ms.
 
 cc @pkgdemon
+
+Upstream: https://github.com/gnustep/libs-back/pull/273 (branch probonopd:fix-screen-list-no-probe)
