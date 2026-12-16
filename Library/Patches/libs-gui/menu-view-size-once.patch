@@ -1,0 +1,23 @@
+diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
+index 75b54d05f..1fb6cdb1f 100644
+--- a/Source/NSMenuView.m
++++ b/Source/NSMenuView.m
+@@ -1121,6 +1121,18 @@ static float menuBarHeight = 0.0;
+ {
+   NSRect aRect;
+ 
++  if (_needsSizing)
++    {
++      /* The item rectangles are stale; asking for one would run a full
++       * sizeToFit for every changed item attribute (hundreds of times
++       * while a nib connects its menu items).  Invalidating the whole view
++       * is a superset of the item rectangle and the sizing happens once,
++       * before the view is drawn.
++       */
++      [self setNeedsDisplay: YES];
++      return;
++    }
++
+   aRect = [self rectOfItemAtIndex: index];
+   aRect.origin.x -= _leftBorderOffset;
+   aRect.size.width +=  _leftBorderOffset;
