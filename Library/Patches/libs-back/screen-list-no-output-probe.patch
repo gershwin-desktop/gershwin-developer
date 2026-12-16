@@ -1,0 +1,19 @@
+diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
+index abebdeac..da3b4ef7 100644
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -5249,7 +5249,13 @@ _scaleFactorForOutput(Display *dpy, RROutput output,
+     }
+   
+ #ifdef HAVE_XRANDR
+-  XRRScreenResources *screen_res = XRRGetScreenResources(dpy, root);
++  /* Only outputs driven by a CRTC become screens, and the server already
++   * knows their configuration.  XRRGetScreenResources would make it probe
++   * every output for connected displays first, which costs tens of
++   * milliseconds per call (over 70 ms on some ARM boards) and runs at
++   * every application start and every screen change.
++   */
++  XRRScreenResources *screen_res = XRRGetScreenResourcesCurrent(dpy, root);
+ 
+   if (screen_res != NULL)
+     {

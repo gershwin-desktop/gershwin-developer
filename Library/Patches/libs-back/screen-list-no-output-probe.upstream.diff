@@ -1,0 +1,13 @@
+diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
+index 495287c9..dcec2818 100644
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -4811,7 +4811,7 @@ _workAreas(Display *dpy, Window root)
+     }
+   
+ #ifdef HAVE_XRANDR
+-  XRRScreenResources *screen_res = XRRGetScreenResources(dpy, root);
++  XRRScreenResources *screen_res = XRRGetScreenResourcesCurrent(dpy, root);
+ 
+   if (screen_res != NULL)
+     {
