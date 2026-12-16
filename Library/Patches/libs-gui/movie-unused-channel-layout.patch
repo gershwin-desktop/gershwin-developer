@@ -1,0 +1,30 @@
+diff --git a/Tools/movie/GSAudioPlayer.m b/Tools/movie/GSAudioPlayer.m
+index 1fea574b2..78e639f4f 100644
+--- a/Tools/movie/GSAudioPlayer.m
++++ b/Tools/movie/GSAudioPlayer.m
+@@ -43,20 +43,21 @@
+ #define GS_HAVE_FFMPEG_CH_LAYOUT 0
+ #endif
+ 
++/* Only the pre-AVChannelLayout code paths need this; with the newer API
++ * the layout is passed to swr_alloc_set_opts2() directly.
++ */
++#if !GS_HAVE_FFMPEG_CH_LAYOUT
+ static uint64_t
+ GSInputChannelLayout(AVCodecContext *codecCtx)
+ {
+-#if GS_HAVE_FFMPEG_CH_LAYOUT
+-  return codecCtx->ch_layout.u.mask;
+-#else
+   uint64_t layout = codecCtx->channel_layout;
+   if (layout == 0)
+     {
+       layout = av_get_default_channel_layout(codecCtx->channels);
+     }
+   return layout;
+-#endif
+ }
++#endif
+ 
+ @implementation GSAudioPlayer
+ - (instancetype) init

@@ -1,0 +1,331 @@
+diff --git a/Source/GNUmakefile b/Source/GNUmakefile
+index c7f67a752..b72160fb0 100644
+--- a/Source/GNUmakefile
++++ b/Source/GNUmakefile
+@@ -383,12 +383,6 @@ GSColorSliderCell.m \
+ GSFontAssetDownloader.m \
+ GSFontAssetInstaller.m
+ 
+-ifneq ($(filter yes 1,$(BUILD_MOVIE)),)
+-libgnustep-gui_OBJC_FILES += GSMovieView.m
+-libgnustep-gui_OBJC_FILES += GSAudioPlayer.m
+-libgnustep-gui_OBJC_FILES += GSAVUtils.m
+-endif
+-
+ # Turn off NSMenuItem warning that NSMenuItem conforms to <NSObject>,
+ # but does not implement <NSObject>'s methods itself (it inherits
+ # their implementation)
+diff --git a/Source/GNUmakefile.preamble b/Source/GNUmakefile.preamble
+index 30a6a3ac6..643847e8e 100644
+--- a/Source/GNUmakefile.preamble
++++ b/Source/GNUmakefile.preamble
+@@ -52,7 +52,7 @@ endif
+ ADDITIONAL_OBJCFLAGS = -Wall
+ 
+ # Additional flags to pass to the C compiler
+-ADDITIONAL_CFLAGS += $(MOVIE_BASE_CFLAGS) $(SOUND_CFLAGS)
++# ADDITIONAL_CFLAGS =
+ 
+ # Additional include directories the compiler should search
+ ADDITIONAL_INCLUDE_DIRS += -I../Headers/Additions -I../Headers \
+@@ -77,7 +77,6 @@ ADDITIONAL_INSTALL_DIRS = $(GNUSTEP_HEADERS)/AppKit $(GNUSTEP_HEADERS)/Cocoa
+ # GNUstep make expects the target-prefixed form for library targets.
+ 
+ libgnustep-gui_LIBRARIES_DEPEND_UPON = -l$(FOUNDATION_LIBRARY_NAME) $(ADDITIONAL_DEPENDS) \
+-					  $(MOVIE_BASE_LIBS) $(SOUND_LIBS) \
+ 					  $(OBJC_LIBS)
+ 
+ # Keep the generic variable in sync for compatibility with older make setups.
+diff --git a/Source/GSGuiPrivate.h b/Source/GSGuiPrivate.h
+index 78c513a7c..ddc2aa45a 100644
+--- a/Source/GSGuiPrivate.h
++++ b/Source/GSGuiPrivate.h
+@@ -43,6 +43,8 @@
+  */
+ APPKIT_EXPORT NSBundle *GSGuiBundle (void);
+ 
++APPKIT_EXPORT Class GSMovieViewClass (void);
++
+ /*
+  * Localize a message of the gnustep-gui library.  
+  */
+diff --git a/Source/NSMovie.m b/Source/NSMovie.m
+index d42ceb111..0171a735d 100644
+--- a/Source/NSMovie.m
++++ b/Source/NSMovie.m
+@@ -37,6 +37,7 @@
+ 
+ #import "AppKit/NSMovie.h"
+ #import "AppKit/NSPasteboard.h"
++#import "GSGuiPrivate.h"
+ 
+ NSString *_writeDataToTempFile(NSData *data)
+ {
+@@ -58,11 +59,23 @@ NSString *_writeDataToTempFile(NSData *data)
+ 
+ + (NSArray *) movieUnfilteredFileTypes
+ {
++  Class	c = GSMovieViewClass();
++
++  if (c != Nil)
++    {
++      return [c movieUnfilteredFileTypes];
++    }
+   return [NSArray array];
+ }
+ 
+ + (NSArray *) movieUnfilteredPasteboardTypes
+ {
++  Class	c = GSMovieViewClass();
++
++  if (c != Nil)
++    {
++      return [c movieUnfilteredPasteboardTypes];
++    }
+   return [NSArray array];
+ }
+ 
+diff --git a/Source/NSMovieView.m b/Source/NSMovieView.m
+index f04ba5c77..eca9a55b4 100644
+--- a/Source/NSMovieView.m
++++ b/Source/NSMovieView.m
+@@ -29,7 +29,10 @@
+ */
+ 
+ #import <Foundation/NSArray.h>
++#import <Foundation/NSBundle.h>
+ #import <Foundation/NSData.h>
++#import <Foundation/NSEnumerator.h>
++#import <Foundation/NSPathUtilities.h>
+ #import <Foundation/NSTimer.h>
+ #import <Foundation/NSURL.h>
+ 
+@@ -40,9 +43,68 @@
+ #import "AppKit/NSMovie.h"
+ #import "AppKit/NSMovieView.h"
+ #import "AppKit/NSPasteboard.h"
++#import "GSGuiPrivate.h"
++
++Class
++GSMovieViewClass (void)
++{
++  static BOOL	searched = NO;
++  static Class	movieViewClass = Nil;
++
++  if (searched == NO)
++    {
++      NSEnumerator	*enumerator;
++      NSString		*path;
++
++      searched = YES;
++      enumerator = [NSSearchPathForDirectoriesInDomains(NSLibraryDirectory,
++        NSAllDomainsMask, YES) objectEnumerator];
++      while (movieViewClass == Nil
++        && (path = [enumerator nextObject]) != nil)
++        {
++          NSEnumerator	*bundles;
++          NSString	*bundlePath;
++
++          bundles = [[[NSBundle bundleWithPath: path]
++            pathsForResourcesOfType: @"nsmovie"
++                        inDirectory: @"Bundles"] objectEnumerator];
++          while (movieViewClass == Nil
++            && (bundlePath = [bundles nextObject]) != nil)
++            {
++              Class	c = [[NSBundle bundleWithPath: bundlePath]
++                principalClass];
++
++              if ([c isSubclassOfClass: [NSMovieView class]])
++                {
++                  movieViewClass = c;
++                }
++              else
++                {
++                  NSLog(@"Bundle %@ does not contain an NSMovieView subclass",
++                    bundlePath);
++                }
++            }
++        }
++    }
++  return movieViewClass;
++}
+ 
+ @implementation NSMovieView
+ 
+++ (id) allocWithZone: (NSZone *)zone
++{
++  if (self == [NSMovieView class])
++    {
++      Class	c = GSMovieViewClass();
++
++      if (c != Nil)
++        {
++          return [c allocWithZone: zone];
++        }
++    }
++  return [super allocWithZone: zone];
++}
++
+ - (instancetype) initWithFrame: (NSRect)frame
+ {
+   self = [super initWithFrame: frame];
+diff --git a/Tools/GNUmakefile b/Tools/GNUmakefile
+index 84bc22815..287cfe3c2 100644
+--- a/Tools/GNUmakefile
++++ b/Tools/GNUmakefile
+@@ -29,6 +29,9 @@ include ../config.make
+ include ../Version
+ 
+ SUBPROJECTS = $(BUILD_SPEECH) $(BUILD_SOUND) $(BUILD_SPEECH_RECOGNIZER)
++ifneq ($(filter yes 1,$(BUILD_MOVIE)),)
++SUBPROJECTS += movie
++endif
+ TOOL_NAME = make_services set_show_service gopen gclose gcloseall
+ SERVICE_NAME = GSspell
+ 
+diff --git a/Tools/movie/GNUmakefile b/Tools/movie/GNUmakefile
+new file mode 100644
+index 000000000..dfc06c526
+--- /dev/null
++++ b/Tools/movie/GNUmakefile
+@@ -0,0 +1,22 @@
++PACKAGE_NAME = gnustep-gui
++include $(GNUSTEP_MAKEFILES)/common.make
++include ../../config.make
++
++BUNDLE_NAME = AVCodec
++BUNDLE_EXTENSION = .nsmovie
++
++AVCodec_INCLUDE_DIRS += -I../../Headers \
++        -I../../Headers/Additions \
++        -I../../Source/$(GNUSTEP_TARGET_DIR)
++
++AVCodec_LIB_DIRS += \
++	-L../../Source/$(GNUSTEP_OBJ_DIR)
++
++AVCodec_OBJC_FILES = GSMovieView.m GSAudioPlayer.m GSAVUtils.m
++
++AVCodec_PRINCIPAL_CLASS = GSMovieView
++
++AVCodec_OBJCFLAGS += $(MOVIE_BASE_CFLAGS)
++AVCodec_BUNDLE_LIBS = $(MOVIE_BASE_LIBS)
++
++include $(GNUSTEP_MAKEFILES)/bundle.make
+diff --git a/Source/GSAVUtils.h b/Tools/movie/GSAVUtils.h
+similarity index 100%
+rename from Source/GSAVUtils.h
+rename to Tools/movie/GSAVUtils.h
+diff --git a/Source/GSAVUtils.m b/Tools/movie/GSAVUtils.m
+similarity index 100%
+rename from Source/GSAVUtils.m
+rename to Tools/movie/GSAVUtils.m
+diff --git a/Source/GSAudioPlayer.h b/Tools/movie/GSAudioPlayer.h
+similarity index 100%
+rename from Source/GSAudioPlayer.h
+rename to Tools/movie/GSAudioPlayer.h
+diff --git a/Source/GSAudioPlayer.m b/Tools/movie/GSAudioPlayer.m
+similarity index 100%
+rename from Source/GSAudioPlayer.m
+rename to Tools/movie/GSAudioPlayer.m
+diff --git a/Source/GSMovieView.h b/Tools/movie/GSMovieView.h
+similarity index 100%
+rename from Source/GSMovieView.h
+rename to Tools/movie/GSMovieView.h
+diff --git a/Source/GSMovieView.m b/Tools/movie/GSMovieView.m
+similarity index 98%
+rename from Source/GSMovieView.m
+rename to Tools/movie/GSMovieView.m
+index 0e6a0858b..e9a89f39d 100644
+--- a/Source/GSMovieView.m
++++ b/Tools/movie/GSMovieView.m
+@@ -56,15 +56,12 @@
+ 
+ #define BUFFER_SIZE 2048
+ 
+-// Ignore the warning this will produce as it is intentional.
+-#pragma clang diagnostic push
+-#pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
+-
+-// Category smash this method to get the proper types.
+-@interface NSMovie (AVCodec)
++@interface GSMovieView (Private)
++- (BOOL) _seekPlaybackToTimeAfterStop: (int64_t)timestamp;
+ @end
+ 
+-@implementation NSMovie (AVCodec)
++// NSMovieView subclass that does all of the actual work of decoding...
++@implementation GSMovieView
+ 
+ + (NSArray*) movieUnfilteredFileTypes
+ {
+@@ -105,34 +102,6 @@
+   return [[result allObjects] sortedArrayUsingSelector:@selector(compare:)];
+ }
+ 
+-@end
+-
+-@interface NSMovieView (AVCodec)
+-@end
+-
+-@implementation NSMovieView (AVCodec)
+-
+-// Make sure we have all of the video and audio components, to build this...
+-+ (id) allocWithZone: (NSZone *)zone
+-{
+-  if (self == [NSMovieView class])
+-    {
+-      return [GSMovieView allocWithZone: zone];
+-    }
+-  return [super allocWithZone: zone];
+-}
+-
+-@end
+-
+-#pragma clang diagnostic pop
+-
+-@interface GSMovieView (Private)
+-- (BOOL) _seekPlaybackToTimeAfterStop: (int64_t)timestamp;
+-@end
+-
+-// NSMovieView subclass that does all of the actual work of decoding...
+-@implementation GSMovieView
+-
+ - (instancetype) initWithFrame: (NSRect)frame
+ {
+   self = [super initWithFrame: frame];
+diff --git a/configure b/configure
+index 7d67ea154..b3dc1049a 100755
+--- a/configure
++++ b/configure
+@@ -7287,11 +7287,10 @@ fi
+     if test -n "$PKG_CONFIG"; then
+       if $PKG_CONFIG --exists libavformat libavutil libswscale libswresample; then
+         have_movie_pkgs=yes
+-      else
+-        CPPFLAGS="${orig_CPPFLAGS}"
+-        LIBS="${orig_LIBS}"
+       fi
+     fi
++    CPPFLAGS="${orig_CPPFLAGS}"
++    LIBS="${orig_LIBS}"
+   fi
+ 
+ fi
+diff --git a/configure.ac b/configure.ac
+index 11c47a958..92725aeaa 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -681,11 +681,10 @@ AS_IF([test "x$enable_movie" = "xyes"], [
+     if test -n "$PKG_CONFIG"; then
+       if $PKG_CONFIG --exists libavformat libavutil libswscale libswresample; then
+         have_movie_pkgs=yes
+-      else
+-        CPPFLAGS="${orig_CPPFLAGS}"
+-        LIBS="${orig_LIBS}"
+       fi
+     fi
++    CPPFLAGS="${orig_CPPFLAGS}"
++    LIBS="${orig_LIBS}"
+   fi
+ ])
+ AC_SUBST(MOVIE_BASE_LIBS)
