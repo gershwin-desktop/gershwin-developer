@@ -1,0 +1,17 @@
+diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
+index 5ec1e6d54..f9b03932f 100644
+--- a/Source/NSMenuView.m
++++ b/Source/NSMenuView.m
+@@ -1166,6 +1166,12 @@ static float menuBarHeight = 0.0;
+ {
+   NSRect aRect;
+ 
++  if (_needsSizing)
++    {
++      [self setNeedsDisplay: YES];
++      return;
++    }
++
+   aRect = [self rectOfItemAtIndex: index];
+   aRect.origin.x -= _leftBorderOffset;
+   aRect.size.width +=  _leftBorderOffset;

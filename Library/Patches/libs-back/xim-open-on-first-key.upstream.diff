@@ -1,0 +1,108 @@
+diff --git a/Headers/x11/XGInputServer.h b/Headers/x11/XGInputServer.h
+index 9757b78b..1875052e 100644
+--- a/Headers/x11/XGInputServer.h
++++ b/Headers/x11/XGInputServer.h
+@@ -42,9 +42,13 @@
+ {
+   id        delegate;
+   NSString *server_name;
++  Display  *display;
+   XIM       xim;
+   XIMStyle  xim_style;
+ 
++  BOOL      ximOpenAttempted;
++  Window    pendingFocusWindow;
++
+   /* Track the XIC:s and destroy them explicitly to work around an XFree86
+   bug:
+   http://www.xfree86.org/pipermail/xpert/2002-June/018370.html
+@@ -57,6 +61,7 @@
+ 		display: (Display *)dpy
+ 		   name: (NSString *)name;
+ - (void) ximFocusICWindow: (gswindow_device_t *)windev;
++- (BOOL) ximEnsureOpen;
+ - (void) ximCloseIC: (XIC)xic;
+ 
+ @end
+diff --git a/Source/x11/XGServerEvent.m b/Source/x11/XGServerEvent.m
+index 044c085c..47335412 100644
+--- a/Source/x11/XGServerEvent.m
++++ b/Source/x11/XGServerEvent.m
+@@ -334,6 +334,10 @@ posixFileDescriptor: (NSPosixFileDescriptor*)fileDescriptor
+       XNextEvent(dpy, &xEvent);
+ 
+ #ifdef USE_XIM
++      if (xEvent.type == KeyPress || xEvent.type == KeyRelease)
++        {
++          [inputServer ximEnsureOpen];
++        }
+       if (XFilterEvent(&xEvent, None)) 
+         {
+           NSDebugLLog(@"NSKeyEvent", @"Event filtered (by XIM?)\n");
+diff --git a/Source/x11/XIMInputServer.m b/Source/x11/XIMInputServer.m
+index 77bc594c..94f53a40 100644
+--- a/Source/x11/XIMInputServer.m
++++ b/Source/x11/XIMInputServer.m
+@@ -82,12 +82,7 @@
+ 	 can deal with it? */
+     }
+ 
+-#ifdef USE_XIM
+-  if ([self ximInit: dpy] == NO)
+-    {
+-      NSLog(@"Unable to initialize XIM, using standard keyboard events");
+-    }
+-#endif
++  display = dpy;
+   return self;
+ }
+ 
+@@ -180,6 +175,8 @@
+   NSWindow *window;
+   gswindow_device_t *windev;
+ 
++  [self ximEnsureOpen];
++
+   [super activeConversationChanged: sender
+ 	         toNewConversation: newConversation];
+ 
+@@ -347,8 +344,39 @@ betterStyle(XIMStyle a, XIMStyle b, XIMStyle xim_requested_style)
+   xim=NULL;
+ }
+ 
++- (BOOL) ximEnsureOpen
++{
++#ifdef USE_XIM
++  if (ximOpenAttempted == NO)
++    {
++      ximOpenAttempted = YES;
++      if ([self ximInit: display] == NO)
++	{
++	  NSLog(@"Unable to initialize XIM, using standard keyboard events");
++	}
++      else if (pendingFocusWindow != None)
++	{
++	  gswindow_device_t *windev
++	    = [XGServer _windowForXWindow: pendingFocusWindow];
++
++	  if (windev != NULL)
++	    {
++	      [self ximFocusICWindow: windev];
++	    }
++	}
++      pendingFocusWindow = None;
++    }
++#endif
++  return xim != NULL;
++}
++
+ - (void) ximFocusICWindow: (gswindow_device_t *)windev
+ {
++  if (ximOpenAttempted == NO)
++    {
++      pendingFocusWindow = windev->ident;
++      return;
++    }
+   if (xim == NULL)
+     return;
+ 
