@@ -1,0 +1,117 @@
+diff --git a/Headers/x11/XGInputServer.h b/Headers/x11/XGInputServer.h
+index 9757b78b..c26d5c5e 100644
+--- a/Headers/x11/XGInputServer.h
++++ b/Headers/x11/XGInputServer.h
+@@ -42,9 +42,15 @@
+ {
+   id        delegate;
+   NSString *server_name;
++  Display  *display;
+   XIM       xim;
+   XIMStyle  xim_style;
+ 
++  /* XOpenIM parses the locale's Compose file and costs several X round
++  trips, so it is deferred until text input is first needed. */
++  BOOL      ximOpenAttempted;
++  Window    pendingFocusWindow;
++
+   /* Track the XIC:s and destroy them explicitly to work around an XFree86
+   bug:
+   http://www.xfree86.org/pipermail/xpert/2002-June/018370.html
+@@ -57,6 +63,7 @@
+ 		display: (Display *)dpy
+ 		   name: (NSString *)name;
+ - (void) ximFocusICWindow: (gswindow_device_t *)windev;
++- (BOOL) ximEnsureOpen;
+ - (void) ximCloseIC: (XIC)xic;
+ 
+ @end
+diff --git a/Source/x11/XGServerEvent.m b/Source/x11/XGServerEvent.m
+index 7e1d6245..d329f703 100644
+--- a/Source/x11/XGServerEvent.m
++++ b/Source/x11/XGServerEvent.m
+@@ -336,6 +336,12 @@ posixFileDescriptor: (NSPosixFileDescriptor*)fileDescriptor
+       XNextEvent(dpy, &xEvent);
+ 
+ #ifdef USE_XIM
++      /* Open the input method before the first key event is filtered so
++         that Compose and dead key sequences work from the first key. */
++      if (xEvent.type == KeyPress || xEvent.type == KeyRelease)
++        {
++          [inputServer ximEnsureOpen];
++        }
+       if (XFilterEvent(&xEvent, None)) 
+         {
+           NSDebugLLog(@"NSKeyEvent", @"Event filtered (by XIM?)\n");
+diff --git a/Source/x11/XIMInputServer.m b/Source/x11/XIMInputServer.m
+index 77bc594c..96fdb070 100644
+--- a/Source/x11/XIMInputServer.m
++++ b/Source/x11/XIMInputServer.m
+@@ -82,12 +82,9 @@
+ 	 can deal with it? */
+     }
+ 
+-#ifdef USE_XIM
+-  if ([self ximInit: dpy] == NO)
+-    {
+-      NSLog(@"Unable to initialize XIM, using standard keyboard events");
+-    }
+-#endif
++  /* The input method is opened by -ximEnsureOpen on the first key event
++     or text conversation; most apps never need it at launch. */
++  display = dpy;
+   return self;
+ }
+ 
+@@ -180,6 +177,9 @@
+   NSWindow *window;
+   gswindow_device_t *windev;
+ 
++  /* An explicit text conversation needs the input method right now. */
++  [self ximEnsureOpen];
++
+   [super activeConversationChanged: sender
+ 	         toNewConversation: newConversation];
+ 
+@@ -347,8 +347,41 @@ betterStyle(XIMStyle a, XIMStyle b, XIMStyle xim_requested_style)
+   xim=NULL;
+ }
+ 
++- (BOOL) ximEnsureOpen
++{
++#ifdef USE_XIM
++  if (ximOpenAttempted == NO)
++    {
++      ximOpenAttempted = YES;
++      if ([self ximInit: display] == NO)
++	{
++	  NSLog(@"Unable to initialize XIM, using standard keyboard events");
++	}
++      else if (pendingFocusWindow != None)
++	{
++	  /* The window got the focus before XIM was open; it still has it,
++	     unless it was destroyed meanwhile. */
++	  gswindow_device_t *windev
++	    = [XGServer _windowForXWindow: pendingFocusWindow];
++
++	  if (windev != NULL)
++	    {
++	      [self ximFocusICWindow: windev];
++	    }
++	}
++      pendingFocusWindow = None;
++    }
++#endif
++  return xim != NULL;
++}
++
+ - (void) ximFocusICWindow: (gswindow_device_t *)windev
+ {
++  if (ximOpenAttempted == NO)
++    {
++      pendingFocusWindow = windev->ident;
++      return;
++    }
+   if (xim == NULL)
+     return;
+ 
