@@ -1,0 +1,77 @@
+diff --git a/Source/NSColorList.m b/Source/NSColorList.m
+index f6a1d1cb1..129843e23 100644
+--- a/Source/NSColorList.m
++++ b/Source/NSColorList.m
+@@ -49,6 +49,9 @@
+ // after a time.
+ static NSMutableArray *_availableColorLists = nil;
+ static NSLock *_colorListLock = nil;
++/* NO until the .clr files in the Library/Colors directories were scanned;
++ * until then the array only holds the theme and default System lists. */
++static BOOL _colorListFilesLoaded = NO;
+ 
+ static NSColorList *defaultSystemColorList = nil;
+ static NSColorList *themeColorList = nil;
+@@ -118,7 +121,22 @@ static NSColorList *themeColorList = nil;
+   // Serialize access to color list
+   [_colorListLock lock];
+ 
+-  [NSColorList _loadAvailableColorLists: nil];
++  /* NSColor asks for the System list while it initializes, i.e. in every
++   * application at launch. Unarchiving every .clr file on disk for that
++   * costs more than the rest of the color setup, and the System list never
++   * comes from a file once a theme is active, so do not scan for it.
++   */
++  if (_colorListFilesLoaded == NO && [name isEqualToString: @"System"])
++    {
++      if (_availableColorLists == nil)
++	{
++	  _availableColorLists = [[NSMutableArray alloc] init];
++	}
++    }
++  else
++    {
++      [NSColorList _loadAvailableColorLists: nil];
++    }
+   e = [_availableColorLists objectEnumerator];
+   
+   while ((r = (NSColorList *)[e nextObject]) != nil) 
+@@ -587,7 +605,7 @@ static NSColorList *themeColorList = nil;
+ {
+   [_colorListLock lock];
+   /* FIXME ... we should ensure that we get housekeeping notifications */
+-  if (_availableColorLists != nil && aNotification == nil)
++  if (_colorListFilesLoaded && aNotification == nil)
+     {
+       // Nothing to do ... already loaded
+       [_colorListLock unlock];
+@@ -610,6 +628,7 @@ static NSColorList *themeColorList = nil;
+ 	{
+ 	  [_availableColorLists removeAllObjects];
+ 	}
++      _colorListFilesLoaded = YES;
+       
+       /*
+        * Keep any pre-loaded system color list.
+@@ -672,6 +691,10 @@ static NSColorList *themeColorList = nil;
+ 	  [_availableColorLists removeLastObject];
+ 	}
+       ASSIGN(defaultSystemColorList, aList);
++      if (_availableColorLists == nil)
++	{
++	  _availableColorLists = [[NSMutableArray alloc] init];
++	}
+       [_availableColorLists addObject: aList];
+     }
+   [_colorListLock unlock];
+@@ -688,6 +711,10 @@ static NSColorList *themeColorList = nil;
+ 	  [_availableColorLists removeObjectAtIndex: 0];
+ 	}
+       ASSIGN(themeColorList, aList);
++      if (_availableColorLists == nil)
++	{
++	  _availableColorLists = [[NSMutableArray alloc] init];
++	}
+       [_availableColorLists insertObject: aList atIndex: 0];
+     }
+   [_colorListLock unlock];
