@@ -1,4 +1,3 @@
-llvm
 jpeg-turbo
 tiff
 png
@@ -6,15 +5,12 @@ lcms2
 gnutls
 libffi
 icu
-pkgconf
 cairo
 sane-backends
 libXft
 flite
 libXt
 portaudio
-gmake
-cmake-core
 openssl
 freeglut
 giflib
@@ -32,9 +28,6 @@ libXcomposite
 libXtst
 squashfs-tools-ng
 fusefs-squashfuse
-autoconf
-automake
-libtool
 libvncserver
 freerdp
 ffmpeg
