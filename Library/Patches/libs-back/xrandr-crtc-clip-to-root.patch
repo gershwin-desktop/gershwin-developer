@@ -1,0 +1,45 @@
+diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
+index da3b4ef..f30702e 100644
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -5281,9 +5281,25 @@ _scaleFactorForOutput(Display *dpy, RROutput output,
+               if (output_info->crtc)
+                 {
+                   XRRCrtcInfo *crtc_info;
++                  NSRect       shown;
+                   
+                   crtc_info = XRRGetCrtcInfo(dpy,
+ 		    screen_res, output_info->crtc);
++                  /* Some servers light an output with a mode larger than
++                   * the root (Xvfb shows a 1280x1024 CRTC on an 800x600
++                   * root), and nothing outside the root can be drawn, so
++                   * the monitor is the part of the CRTC on the root.  A
++                   * CRTC wholly off the root is no monitor at all. */
++                  shown = NSIntersectionRect(
++		    NSMakeRect(crtc_info->x, crtc_info->y,
++		      crtc_info->width, crtc_info->height),
++		    NSMakeRect(0, 0, xScreenSize.width, xScreenSize.height));
++                  if (NSIsEmptyRect(shown))
++                    {
++                      XRRFreeCrtcInfo(crtc_info);
++                      XRRFreeOutputInfo(output_info);
++                      continue;
++                    }
+                   
+                   monitors[mi].screen_id = defScreen;
+                   monitors[mi].depth = [self windowDepthForScreen: mi];
+@@ -5308,10 +5324,10 @@ _scaleFactorForOutput(Display *dpy, RROutput output,
+ 		   * coordinate system.
+ 		   */
+ 		  monitors[mi].frame =
+-		    NSMakeRect(crtc_info->x,
+-		      xScreenSize.height - crtc_info->height - crtc_info->y,
+-		      crtc_info->width,
+-		      crtc_info->height);
++		    NSMakeRect(NSMinX(shown),
++		      xScreenSize.height - NSMaxY(shown),
++		      NSWidth(shown),
++		      NSHeight(shown));
+ 		  /* The WM work area (_NET_WORKAREA) is only valid for the
+ 		   * composite display, not per-monitor, so it is applied
+ 		   * below once the monitors in use are counted; until then
