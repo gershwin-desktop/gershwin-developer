@@ -11,4 +11,10 @@ CRTC wholly off the root is no monitor.
 Gershwin's Menu and Workspace clip their own RandR queries the same way
 (PrimaryMonitorClipToRoot).
 
-Upstream: not sent yet.
+Upstream: not to be sent. RandR does not allow a CRTC larger than the
+root, so the fault is in Arch's Xvfb, not in libs-back, and other Xvfb
+builds refuse such a CRTC, which leaves no way to reproduce it for review.
+The patch also changes the same -screenList lines as gnustep/libs-back#249
+(root geometry when no window manager publishes a work area); rebase it
+when the pin contains #249. Drop it when Arch's Xvfb sizes its CRTC to
+the root.
