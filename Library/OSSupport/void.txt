@@ -25,7 +25,6 @@ giflib-devel
 libao-devel
 xorg-fonts
 dbus
-dbus-devel
 acl-devel
 libxcb-devel
 xcb-util-cursor-devel

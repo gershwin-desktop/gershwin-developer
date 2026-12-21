@@ -126,6 +126,9 @@ ensure_gnustep_env() {
   fi
   . /System/Library/Makefiles/GNUstep.sh
   export GNUSTEP_INSTALLATION_DOMAIN="SYSTEM"
+  # libminibus installs dbus-1.pc into the SYSTEM domain instead of the
+  # operating system shipping a libdbus development package.
+  export PKG_CONFIG_PATH="/System/Library/Libraries/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 }
 
 # --- corelibs, split into one build_<repo>/install_<repo> pair per
@@ -632,6 +635,22 @@ build_corelibs() {
   build_libsgui;           install_libsgui
   build_libsback;          install_libsback
   build_libsav;            install_libsav
+  build_libminibus;        install_libminibus
+}
+
+# libminibus is plain C (no gnustep-make) and provides the libdbus-1 headers,
+# library and dbus-1.pc that Workspace, Menu, Keychain and Energy build against.
+build_libminibus() {
+  ensure_gnustep_env
+  cd "$REPOS_DIR/gershwin-components/libminibus"
+  $MAKE_CMD -j"$CPUS" || exit 1
+}
+
+install_libminibus() {
+  ensure_gnustep_env
+  cd "$REPOS_DIR/gershwin-components/libminibus"
+  $MAKE_CMD install
+  $MAKE_CMD clean
 }
 
 build_workspace() {
@@ -740,6 +759,7 @@ install_windowmanager() {
 
 build_components() {
   ensure_gnustep_env
+  build_libminibus
   # Components with a .DISABLED file in their directory will not be built
   cd "$REPOS_DIR/gershwin-components/"
   $MAKE_CMD CPPFLAGS="-DGNUSTEP_INSTALL_TYPE=SYSTEM" -j"$CPUS" || exit 1
@@ -747,6 +767,7 @@ build_components() {
 
 install_components() {
   ensure_gnustep_env
+  install_libminibus
   cd "$REPOS_DIR/gershwin-components/"
   $MAKE_CMD install
   $MAKE_CMD clean

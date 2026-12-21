@@ -375,7 +375,12 @@ if [ "$UITEST_SESSION" = "isolated" ]; then
   # Desktop + dbus session for the test user.
   session_run env WS_PRELOAD="$WS_PRELOAD" sh -c '
     . /System/Library/Makefiles/GNUstep.sh
-    eval $(dbus-launch --sh-syntax)
+    # NextBSD has no D-Bus package; its session bus is minibus
+    if [ "$(uname -s)" = "NextBSD" ]; then
+      eval "$(minibus-launch)"
+    else
+      eval $(dbus-launch --sh-syntax)
+    fi
     # GTK and Qt programs show their menus in Menu (Menu/ToolkitModules)
     export GTK_PATH=/System/Library/Libraries/appmenu-do${GTK_PATH:+:$GTK_PATH} GTK_MODULES=gtk-appmenu-do
     export QT_PLUGIN_PATH=/System/Library/Libraries/appmenu-do${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}

@@ -152,7 +152,12 @@ run_as_user "$UITEST_ISOLATED_USER" sh -c '
   export FONTCONFIG_FILE=/System/Library/Preferences/fonts.conf FONTCONFIG_PATH=/System/Library/Preferences
   export PATH=/System/Library/Tools:/usr/bin:/bin
   . /System/Library/Makefiles/GNUstep.sh
-  eval $(dbus-launch --sh-syntax)
+  # NextBSD has no D-Bus package; its session bus is minibus
+  if [ "$(uname -s)" = "NextBSD" ]; then
+    eval "$(minibus-launch)"
+  else
+    eval $(dbus-launch --sh-syntax)
+  fi
   echo "$DBUS_SESSION_BUS_ADDRESS" > "$3_dbus.txt"
   # GTK and Qt programs show their menus in Menu (Menu/ToolkitModules)
   export GTK_PATH=/System/Library/Libraries/appmenu-do${GTK_PATH:+:$GTK_PATH} GTK_MODULES=gtk-appmenu-do
