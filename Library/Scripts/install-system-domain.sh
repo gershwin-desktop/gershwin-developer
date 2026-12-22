@@ -347,6 +347,12 @@ build_libobjc2_windows() {
   ninja || exit 1
 }
 
+# The core libraries are built with an empty CPPFLAGS: tools-make records the
+# -I/System/Library/Headers its configure needs, and gnustep-make puts CPPFLAGS
+# ahead of a library's own -I../Headers. A rebuild over an existing /System
+# then compiles new sources against the headers of the previous install and
+# fails as soon as a header changed. gnustep-make adds the installed headers
+# itself, after the library's own.
 build_libsbase() {
   ensure_gnustep_env
   cd "$REPOS_DIR/libs-base"
@@ -360,7 +366,7 @@ build_libsbase() {
   if [ "$WINDOWS" -eq 1 ]; then
     # No libdispatch on Windows (upstream does not use it there either).
     ./configure --disable-libdispatch
-    $MAKE_CMD -j"$CPUS" OBJCFLAGS="$WIN_OBJCFLAGS" || exit 1
+    $MAKE_CMD CPPFLAGS= -j"$CPUS" OBJCFLAGS="$WIN_OBJCFLAGS" || exit 1
     return
   fi
   if [ "$NEXTBSD" -eq 1 ]; then
@@ -387,7 +393,7 @@ build_libsbase() {
       --with-dispatch-include=/System/Library/Headers \
       --with-dispatch-library=/System/Library/Libraries
   fi
-  $MAKE_CMD -j"$CPUS" || exit 1
+  $MAKE_CMD CPPFLAGS= -j"$CPUS" || exit 1
 }
 
 install_libsbase() {
@@ -485,7 +491,7 @@ build_libscorebase() {
       CPPFLAGS="-I/System/Library/Headers" \
       LDFLAGS="-L/System/Library/Libraries"
   fi
-  $MAKE_CMD -j"$CPUS" || exit 1
+  $MAKE_CMD CPPFLAGS= -j"$CPUS" || exit 1
   $MAKE_CMD install
   $MAKE_CMD clean
 }
@@ -519,10 +525,10 @@ build_libsgui() {
     ./configure $GUI_CONFIGURE_FLAGS
   fi
   if [ "$WINDOWS" -eq 1 ]; then
-    $MAKE_CMD -j"$CPUS" OBJCFLAGS="$WIN_OBJCFLAGS" || exit 1
+    $MAKE_CMD CPPFLAGS= -j"$CPUS" OBJCFLAGS="$WIN_OBJCFLAGS" || exit 1
     return
   fi
-  $MAKE_CMD -j"$CPUS" || exit 1
+  $MAKE_CMD CPPFLAGS= -j"$CPUS" || exit 1
 }
 
 install_libsgui() {
@@ -545,11 +551,11 @@ build_libsback() {
     # The win32 window server (libs-back's default on mingw) drawing through
     # cairo, the same combination MSYS2 packages.
     ./configure --enable-graphics=cairo
-    $MAKE_CMD -j"$CPUS" OBJCFLAGS="$WIN_OBJCFLAGS" || exit 1
+    $MAKE_CMD CPPFLAGS= -j"$CPUS" OBJCFLAGS="$WIN_OBJCFLAGS" || exit 1
     return
   fi
   ./configure $BUILD_FLAG
-  $MAKE_CMD -j"$CPUS" || exit 1
+  $MAKE_CMD CPPFLAGS= -j"$CPUS" || exit 1
 }
 
 install_libsback() {
@@ -586,7 +592,7 @@ build_libsav() {
   patch.sh libs-av # https://github.com/gnustep/libs-av/pull/1
 
   cd "$REPOS_DIR/libs-av"
-  $MAKE_CMD -j"$CPUS" || exit 1
+  $MAKE_CMD CPPFLAGS= -j"$CPUS" || exit 1
 }
 
 install_libsav() {
