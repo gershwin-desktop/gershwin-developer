@@ -1,33 +1,41 @@
 diff --git a/Source/NSColorList.m b/Source/NSColorList.m
-index f6a1d1cb1..129843e23 100644
+index f6a1d1cb1..7647fd4c1 100644
 --- a/Source/NSColorList.m
 +++ b/Source/NSColorList.m
-@@ -49,6 +49,9 @@
+@@ -49,6 +49,12 @@
  // after a time.
  static NSMutableArray *_availableColorLists = nil;
  static NSLock *_colorListLock = nil;
-+/* NO until the .clr files in the Library/Colors directories were scanned;
-+ * until then the array only holds the theme and default System lists. */
++/* NO until all .clr files in the Library/Colors directories were read. */
 +static BOOL _colorListFilesLoaded = NO;
++/* A System.clr read ahead of the others.  Kept until the full load, which
++ * must reuse the object, because NSColor already holds it. */
++static NSColorList *_fileSystemColorList = nil;
++static NSString *_fileSystemColorListPath = nil;
  
  static NSColorList *defaultSystemColorList = nil;
  static NSColorList *themeColorList = nil;
-@@ -118,7 +121,22 @@ static NSColorList *themeColorList = nil;
+@@ -61,6 +67,8 @@ static NSColorList *themeColorList = nil;
+  */
+ + (void) _loadAvailableColorLists: (NSNotification*)aNotification;
+ 
+++ (void) _loadSystemColorList;
++
+ /* Set the default system color list ... to be used if no system color
+  * list has been loaded from file.  This should always be the last of
+  * the array of available color lists even though it has noit been
+@@ -118,7 +126,18 @@ static NSColorList *themeColorList = nil;
    // Serialize access to color list
    [_colorListLock lock];
  
 -  [NSColorList _loadAvailableColorLists: nil];
 +  /* NSColor asks for the System list while it initializes, i.e. in every
-+   * application at launch. Unarchiving every .clr file on disk for that
-+   * costs more than the rest of the color setup, and the System list never
-+   * comes from a file once a theme is active, so do not scan for it.
-+   */
++   * application at launch.  Unarchiving every .clr file on disk for that
++   * costs more than the rest of the color setup, so read only a stored
++   * System list then. */
 +  if (_colorListFilesLoaded == NO && [name isEqualToString: @"System"])
 +    {
-+      if (_availableColorLists == nil)
-+	{
-+	  _availableColorLists = [[NSMutableArray alloc] init];
-+	}
++      [NSColorList _loadSystemColorList];
 +    }
 +  else
 +    {
@@ -36,7 +44,7 @@ index f6a1d1cb1..129843e23 100644
    e = [_availableColorLists objectEnumerator];
    
    while ((r = (NSColorList *)[e nextObject]) != nil) 
-@@ -587,7 +605,7 @@ static NSColorList *themeColorList = nil;
+@@ -587,7 +606,7 @@ static NSColorList *themeColorList = nil;
  {
    [_colorListLock lock];
    /* FIXME ... we should ensure that we get housekeeping notifications */
@@ -45,7 +53,7 @@ index f6a1d1cb1..129843e23 100644
      {
        // Nothing to do ... already loaded
        [_colorListLock unlock];
-@@ -610,6 +628,7 @@ static NSColorList *themeColorList = nil;
+@@ -610,6 +629,7 @@ static NSColorList *themeColorList = nil;
  	{
  	  [_availableColorLists removeAllObjects];
  	}
@@ -53,25 +61,281 @@ index f6a1d1cb1..129843e23 100644
        
        /*
         * Keep any pre-loaded system color list.
-@@ -672,6 +691,10 @@ static NSColorList *themeColorList = nil;
- 	  [_availableColorLists removeLastObject];
+@@ -643,10 +663,19 @@ static NSColorList *themeColorList = nil;
+ 	      if ([[file pathExtension] isEqualToString: @"clr"])
+ 		{
+ 		  NSString	*name;
++		  NSString	*path;
+ 
+ 		  name = [file stringByDeletingPathExtension];
+-		  newList = [[NSColorList alloc] initWithName: name
+-		    fromFile: [dir stringByAppendingPathComponent: file]];
++		  path = [dir stringByAppendingPathComponent: file];
++		  if ([path isEqualToString: _fileSystemColorListPath])
++		    {
++		      newList = RETAIN(_fileSystemColorList);
++		    }
++		  else
++		    {
++		      newList = [[NSColorList alloc] initWithName: name
++							 fromFile: path];
++		    }
+ 		  [_availableColorLists addObject: newList];
+ 		  RELEASE(newList);
+ 		}
+@@ -657,10 +686,53 @@ static NSColorList *themeColorList = nil;
+         {
+ 	  [_availableColorLists addObject: defaultSystemColorList];
  	}
-       ASSIGN(defaultSystemColorList, aList);
-+      if (_availableColorLists == nil)
-+	{
-+	  _availableColorLists = [[NSMutableArray alloc] init];
-+	}
-       [_availableColorLists addObject: aList];
++      DESTROY(_fileSystemColorList);
++      DESTROY(_fileSystemColorListPath);
+       [_colorListLock unlock];
      }
-   [_colorListLock unlock];
-@@ -688,6 +711,10 @@ static NSColorList *themeColorList = nil;
- 	  [_availableColorLists removeObjectAtIndex: 0];
- 	}
-       ASSIGN(themeColorList, aList);
-+      if (_availableColorLists == nil)
+ }
+ 
++/* A stored list has to win over the default colors but not over a theme, so
++ * the order here is the one of the full load. */
+++ (void) _loadSystemColorList
++{
++  [_colorListLock lock];
++  if (_availableColorLists == nil)
++    {
++      NSString		*dir;
++      NSEnumerator	*e;
++      NSFileManager	*fm = [NSFileManager defaultManager];
++
++      _availableColorLists = [[NSMutableArray alloc] init];
++      if (themeColorList != nil)
 +	{
-+	  _availableColorLists = [[NSMutableArray alloc] init];
++	  [_availableColorLists addObject: themeColorList];
 +	}
-       [_availableColorLists insertObject: aList atIndex: 0];
-     }
-   [_colorListLock unlock];
++
++      e = [NSSearchPathForDirectoriesInDomains(NSLibraryDirectory,
++	NSAllDomainsMask, YES) objectEnumerator];
++      while ((dir = (NSString *)[e nextObject]))
++	{
++	  dir = [dir stringByAppendingPathComponent: @"Colors"];
++	  if ([[fm directoryContentsAtPath: dir] containsObject: @"System.clr"])
++	    {
++	      ASSIGN(_fileSystemColorListPath,
++		[dir stringByAppendingPathComponent: @"System.clr"]);
++	      _fileSystemColorList = [[NSColorList alloc]
++		initWithName: @"System" fromFile: _fileSystemColorListPath];
++	      [_availableColorLists addObject: _fileSystemColorList];
++	      break;
++	    }
++	}
++
++      if (defaultSystemColorList != nil)
++	{
++	  [_availableColorLists addObject: defaultSystemColorList];
++	}
++    }
++  [_colorListLock unlock];
++}
++
+ + (void) _setDefaultSystemColorList: (NSColorList*)aList
+ {
+   [_colorListLock lock];
+diff --git a/Tests/gui/NSColorList/systemList.m b/Tests/gui/NSColorList/systemList.m
+new file mode 100644
+index 000000000..852782983
+--- /dev/null
++++ b/Tests/gui/NSColorList/systemList.m
+@@ -0,0 +1,196 @@
++#include "Testing.h"
++
++#include <Foundation/NSArray.h>
++#include <Foundation/NSAutoreleasePool.h>
++#include <Foundation/NSException.h>
++#include <Foundation/NSFileManager.h>
++#include <Foundation/NSPathUtilities.h>
++#include <Foundation/NSString.h>
++
++#include <AppKit/NSApplication.h>
++#include <AppKit/NSColor.h>
++#include <AppKit/NSColorList.h>
++#include <AppKit/NSGraphics.h>
++
++#include <GNUstepGUI/GSTheme.h>
++
++@interface ColorTheme : GSTheme
++{
++  NSColorList *list;
++}
++- (id) initWithColor: (NSColor *)color;
++@end
++
++@implementation ColorTheme
++- (id) initWithColor: (NSColor *)color
++{
++  self = [super initWithBundle: nil];
++  if (self != nil && color != nil)
++    {
++      list = [[NSColorList alloc] initWithName: @"System"];
++      [list setColor: color forKey: @"controlTextColor"];
++    }
++  return self;
++}
++- (void) dealloc
++{
++  [list release];
++  [super dealloc];
++}
++- (NSColorList *) colors
++{
++  return list;
++}
++- (NSString *) name
++{
++  return @"ColorTheme";
++}
++@end
++
++static BOOL
++isRGB(NSColor *color, CGFloat r, CGFloat g, CGFloat b)
++{
++  color = [color colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
++  return color != nil
++    && fabs([color redComponent] - r) < 0.01
++    && fabs([color greenComponent] - g) < 0.01
++    && fabs([color blueComponent] - b) < 0.01;
++}
++
++static NSUInteger
++countNamed(NSArray *lists, NSString *name, id identical)
++{
++  NSUInteger count = 0;
++  NSUInteger i;
++
++  for (i = 0; i < [lists count]; i++)
++    {
++      NSColorList *l = [lists objectAtIndex: i];
++
++      if ([[l name] isEqualToString: name]
++        && (identical == nil || identical == l))
++        {
++          count++;
++        }
++    }
++  return count;
++}
++
++int
++main(int argc, char **argv)
++{
++  NSAutoreleasePool *pool = [NSAutoreleasePool new];
++  NSFileManager *fm = [NSFileManager defaultManager];
++  NSString *dir = [[NSSearchPathForDirectoriesInDomains(NSLibraryDirectory,
++    NSUserDomainMask, YES) objectAtIndex: 0]
++    stringByAppendingPathComponent: @"Colors"];
++  NSString *systemPath = [dir stringByAppendingPathComponent: @"System.clr"];
++  NSString *otherPath
++    = [dir stringByAppendingPathComponent: @"SystemListTest.clr"];
++  BOOL madeDir = NO;
++
++  START_SET("NSColorList system list")
++
++  NSColorList *stored;
++  NSColorList *found;
++  NSArray *lists;
++  ColorTheme *magenta;
++  ColorTheme *cyan;
++  ColorTheme *plain;
++
++  if ([fm fileExistsAtPath: systemPath] || [fm fileExistsAtPath: otherPath])
++    {
++      SKIP("a System color list is already stored for this user")
++    }
++  if ([fm fileExistsAtPath: dir] == NO)
++    {
++      madeDir = [fm createDirectoryAtPath: dir
++              withIntermediateDirectories: YES
++                               attributes: nil
++                                    error: NULL];
++    }
++  [@"2\n0 1 0 0 1 controlTextColor\n0 0 1 0 1 storedMarker\n"
++    writeToFile: systemPath atomically: YES];
++  [@"1\n0 0 0 1 1 otherMarker\n" writeToFile: otherPath atomically: YES];
++
++  PASS(isRGB([NSColor controlTextColor], 1, 0, 0),
++    "a stored System list overrides the default system colors");
++  stored = [NSColorList colorListNamed: @"System"];
++  PASS(isRGB([stored colorWithKey: @"storedMarker"], 0, 1, 0),
++    "the System list is the stored one");
++  PASS([stored colorWithKey: @"windowBackgroundColor"] != nil,
++    "colors missing in the stored list are filled in");
++
++  NS_DURING
++  {
++    [NSApplication sharedApplication];
++  }
++  NS_HANDLER
++  {
++    if ([[localException name]
++      isEqualToString: NSInternalInconsistencyException])
++      {
++        [fm removeFileAtPath: systemPath handler: nil];
++        [fm removeFileAtPath: otherPath handler: nil];
++        if (madeDir)
++          {
++            [fm removeFileAtPath: dir handler: nil];
++          }
++        SKIP("It looks like GNUstep backend is not yet installed")
++      }
++  }
++  NS_ENDHANDLER
++
++  plain = AUTORELEASE([[ColorTheme alloc] initWithColor: nil]);
++  [GSTheme setTheme: plain];
++  PASS(isRGB([NSColor controlTextColor], 1, 0, 0),
++    "a theme without colors keeps the stored colors");
++
++  magenta = AUTORELEASE([[ColorTheme alloc]
++    initWithColor: [NSColor magentaColor]]);
++  [GSTheme setTheme: magenta];
++  PASS(isRGB([NSColor controlTextColor], 1, 0, 1),
++    "the color list of a theme wins over the stored list");
++  found = [NSColorList colorListNamed: @"System"];
++  PASS(found == [magenta colors], "the System list is the list of the theme");
++  PASS([found colorWithKey: @"windowBackgroundColor"] != nil,
++    "colors missing in the theme list are filled in");
++
++  cyan = AUTORELEASE([[ColorTheme alloc] initWithColor: [NSColor cyanColor]]);
++  [GSTheme setTheme: cyan];
++  PASS(isRGB([NSColor controlTextColor], 0, 1, 1)
++    && [NSColorList colorListNamed: @"System"] == [cyan colors],
++    "changing the theme changes the System list");
++
++  [GSTheme setTheme: plain];
++  PASS(isRGB([NSColor controlTextColor], 1, 0, 0),
++    "leaving a theme with colors brings the stored colors back");
++
++  lists = [NSColorList availableColorLists];
++  PASS(countNamed(lists, @"System", stored) == 1,
++    "the stored System list is available once and is the same object");
++  PASS(countNamed(lists, @"SystemListTest", nil) == 1
++    && isRGB([[NSColorList colorListNamed: @"SystemListTest"]
++      colorWithKey: @"otherMarker"], 0, 0, 1),
++    "other stored lists are available");
++  PASS(isRGB([NSColor controlTextColor], 1, 0, 0),
++    "reading all lists does not change the system colors");
++
++  [GSTheme setTheme: magenta];
++  PASS(isRGB([NSColor controlTextColor], 1, 0, 1)
++    && [NSColorList colorListNamed: @"System"] == [magenta colors],
++    "a theme still wins after all lists are read");
++  [GSTheme setTheme: nil];
++
++  [fm removeFileAtPath: systemPath handler: nil];
++  [fm removeFileAtPath: otherPath handler: nil];
++  if (madeDir)
++    {
++      [fm removeFileAtPath: dir handler: nil];
++    }
++
++  END_SET("NSColorList system list")
++
++  [pool release];
++  return 0;
++}
