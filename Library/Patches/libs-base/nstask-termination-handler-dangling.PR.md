@@ -1,7 +1,19 @@
-`+launchedTaskWithExecutableURL:arguments:error:terminationHandler:` stored the handler without copying it. A block which uses variables of its surroundings lives on the stack until it is copied, so once the method that launched the task had returned, NSTask called a block that no longer existed. The method also raised an exception when the task could not be launched, instead of returning nil and setting `error`.
+Not opened yet (branch probonopd:fix-nstask-termination-handler, against gnustep/libs-base master)
 
-The handler is now copied, and set before the task is launched. It is released after it has been called, so that a task which its own handler retains is freed, or with the task if it was never called. Launch errors are returned through `error`.
+Title: NSTask: copy the termination handler, and return launch errors
 
-Tests/base/NSTask/terminationHandler.m covers it: before, 3 of its tests fail (an exception is raised, there is no error, and what the handler uses is freed while the task runs), and the ones which would call the handler are left out as they could crash. None fails after.
+`+[NSTask launchedTaskWithExecutableURL:arguments:error:terminationHandler:]` stores the handler without copying it. A block which uses local variables lives on the stack, so if the task ends after the method which launched it has returned, `NSTask` calls a block which no longer exists. The method also raises an exception when the task can not be launched, although it has an `error` argument.
 
-Measured on Linux on master with the patches carried in gershwin-developer, with and without `USE_POSIX_SPAWN`. Not run on FreeBSD. Not sent upstream yet.
+The new test `Tests/base/NSTask/terminationHandler.m`, on master:
+
+```
+Failed test:     terminationHandler.m:88 ... a task which can not be launched raises no exception
+Failed test:     terminationHandler.m:89 ... it gives no task, and an error
+Failed test:     terminationHandler.m:96 ... the task keeps what its termination handler uses
+```
+
+The test does not go on to call the handler on master, since that could crash. With this change all NSTask tests pass, and the NSRunLoop, NSFileHandle, NSThread and NSOperation tests give the same results as on master.
+
+The handler is now copied before the launch. It is released after it has been called, so that a handler which retains its own task does not leak it, or with the task if it was never called. A failed launch returns nil and sets `error`, instead of raising. I tested on Linux only.
+
+cc @pkgdemon

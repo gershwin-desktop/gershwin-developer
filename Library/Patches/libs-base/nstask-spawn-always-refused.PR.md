@@ -1,19 +1,38 @@
-On Linux NSTask tries `posix_spawn()` before `fork()`, but the attempt can never succeed: it asks for both `POSIX_SPAWN_SETSID` and `POSIX_SPAWN_SETPGROUP`, glibc calls `setsid()` first, and a session leader is not permitted to call `setpgid()`. Every launch therefore made a process that failed with `EPERM`, and then used `fork()` after all, which is what the code wanted to avoid in programs with threads. `strace -f` of any program that launches one task shows it:
+Not opened yet (branch probonopd:fix-nstask-posix-spawn, against gnustep/libs-base master)
+
+Title: NSTask: make posix_spawn() work instead of always falling back to fork()
+
+On Linux `NSTask` never starts a program with `posix_spawn()`. It sets both `POSIX_SPAWN_SETSID` and `POSIX_SPAWN_SETPGROUP`; glibc calls `setsid()` first, and `setpgid()` then fails with `EPERM` because a session leader can not change its process group. So each launch makes a process which exits with 127, and then uses `fork()` after all, which #572 wanted to avoid in programs with threads. `strace -f` of a program which launches `/bin/true` once, on master:
 
 ```
-setsid() = 8768
-setpgid(0, 0) = -1 EPERM (Operation not permitted)
-+++ exited with 127 +++
-setsid() = 8769
-execve("/bin/true", ...) = 0
+setsid()                                = ...
+setpgid(0, 0)                           = -1 EPERM (Operation not permitted)
+exit_group(127)                         = ?
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD) = 25884
+[pid 25884] setsid()                    = 25884
+[pid 25884] execve("/bin/true", ["/bin/true"], ...) = 0
 ```
 
-`POSIX_SPAWN_SETPGROUP` is no longer used; `setsid()` already makes the task the leader of its own process group. Three things in that code would have gone wrong as soon as it worked:
+and with this change:
 
-- Only descriptors 3 to 255 were closed in the task. It now uses `posix_spawn_file_actions_addclosefrom_np()`. That needs glibc 2.34, so older versions use `fork()`, as they always did in practice.
-- For a task on a pseudo terminal the parent opened the slave and kept it open, so the end of the task's output was never seen, and the terminal was not the controlling one of the task. The open was made before the refused attempt, so the first of these happens today. The slave is now opened in the child, after `setsid()`.
-- Errors were read from `errno`, which `posix_spawn()` need not set. Now any error leads to `fork()`: nothing was executed at that point, and a task that can not be executed (a script that does not name its interpreter) goes on ending with status 255, as on systems without `posix_spawn()`, rather than raising an exception from `-launch`.
+```
+clone3({flags=CLONE_VM|CLONE_VFORK|CLONE_CLEAR_SIGHAND, exit_signal=SIGCHLD, ...}) = 25891
+[pid 25891] setsid()                    = 25891
+[pid 25891] execve("/bin/true", ["/bin/true"], ...) = 0
+```
 
-Tests/base/NSTask/posix_spawn_session.m covers it: 3 of its tests fail before (no `fork()`, end of the output of a task on a terminal, controlling terminal), none after. The descriptor test guards against the leak and passes both ways.
+`POSIX_SPAWN_SETPGROUP` is dropped, since `setsid()` already makes the child the leader of a new process group. The rest of the change is what the code needs once it is really used:
 
-Measured on Linux (glibc 2.39) on master with the patches carried in gershwin-developer, not run on FreeBSD, where this code is not compiled. Not sent upstream yet.
+The extra descriptors are closed with `posix_spawn_file_actions_addclosefrom_np()` instead of only those from 3 to 255. That needs glibc 2.34, so older versions use `fork()`, as they do in practice today. The slave of a pseudo terminal is opened in the child after `setsid()`, so it is the controlling terminal of the task. Until now the parent opened it before the refused attempt and kept it open, so the end of the output of a task on a pseudo terminal is never seen on master. Any error of `posix_spawn()` leads to `fork()`, so that a file which can not be executed (a script without an interpreter line) still ends with status 255 instead of making the launch fail. The empty signal mask from #793 is kept.
+
+The new test is `Tests/base/NSTask/posix_spawn_session.m`. On master:
+
+```
+Failed test:     posix_spawn_session.m:105 ... a task is started without fork()
+Failed test:     posix_spawn_session.m:121 ... the output of a task on a terminal ends
+Failed test:     posix_spawn_session.m:123 ... the terminal is the controlling one of the task
+```
+
+With this change all NSTask tests pass, and the NSRunLoop, NSFileHandle, NSThread and NSOperation tests give the same results as on master. I tested with glibc 2.39 only. Systems other than Linux do not compile this code.
+
+cc @pkgdemon
