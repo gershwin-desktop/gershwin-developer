@@ -1,0 +1,19 @@
+--- a/Source/NSDistributedLock.m
++++ b/Source/NSDistributedLock.m
+@@ -245,10 +245,13 @@
+ 	   */
+ 	  if ([mgr fileExistsAtPath: _lockPath isDirectory: &dir] == NO)
+ 	    {
++	      /* This must be the method which fails if the directory exists:
++	       * creation with intermediate directories succeeds then, so if
++	       * another process had taken the lock since we looked, both of
++	       * us would have it.
++	       */
+ 	      locked = [mgr createDirectoryAtPath: _lockPath
+-		      withIntermediateDirectories: YES
+-				       attributes: attributesToSet
+-					    error: NULL];
++				       attributes: attributesToSet];
+ 	      if (NO == locked)
+ 		{
+ 		  NSLog(@"Failed to create lock directory '%@' - %@",
