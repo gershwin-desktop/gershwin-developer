@@ -1,0 +1,20 @@
+--- a/NSTimeZones/Makefile.postamble
++++ b/NSTimeZones/Makefile.postamble
+@@ -53,6 +53,8 @@
+ $(resourcedir):
+ 	$(MKINSTALLDIRS) $(resourcedir)
+ 
++# Without TAR_EXTRACT_FLAGS (gnustep-make's rules.make) a root install
++# keeps the uid of whoever made the archive upstream.
+ after-install:: $(resourcedir)
+ 	cp $(TIMEZONE_ARCHIVE) $(resourcedir); \
+ 	cd $(resourcedir); \
+@@ -62,7 +64,7 @@
+           rm -f /tmp/localtime.tmp; \
+ 	fi; \
+ 	rm -rf NSTimeZones; \
+-	tar -xf $(TIMEZONE_ARCHIVE); \
++	$(TAR) $(TAR_EXTRACT_FLAGS) -xf $(TIMEZONE_ARCHIVE); \
+ 	rm -f $(TIMEZONE_ARCHIVE); \
+ 	if [ -f /tmp/localtime.tmp ]; then \
+ 	  cp /tmp/localtime.tmp NSTimeZones/localtime; \

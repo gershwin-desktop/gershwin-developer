@@ -1,0 +1,124 @@
+diff --git a/Instance/Documentation/autogsdoc.make b/Instance/Documentation/autogsdoc.make
+index 986d3065..8af56ab9 100644
+--- a/Instance/Documentation/autogsdoc.make
++++ b/Instance/Documentation/autogsdoc.make
+@@ -141,7 +141,7 @@ internal-doc-install_::
+ 	(cd $(AGSDOC_LOCAL_DIR); $(TAR) cf - -X \
+ 	$(GNUSTEP_MAKEFILES)/tar-exclude-list \
+ 	* | (cd $(GNUSTEP_DOC)/$(AGSDOC_INSTALL_DIR); \
+-	$(TAR) xf -))$(END_ECHO)
++	$(TAR) $(TAR_EXTRACT_FLAGS) -xf -))$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) \
+ 	      $(GNUSTEP_DOC)/$(AGSDOC_INSTALL_DIR)$(END_ECHO)
+diff --git a/Instance/Documentation/javadoc.make b/Instance/Documentation/javadoc.make
+index f6a09efb..b89dba88 100644
+--- a/Instance/Documentation/javadoc.make
++++ b/Instance/Documentation/javadoc.make
+@@ -77,7 +77,7 @@ ifneq ($(JAVADOC_FILES),)
+ internal-doc-install_:: 
+ 	$(ECHO_INSTALLING)rm -rf $(GNUSTEP_DOC)/$(DOC_INSTALL_DIR)/$(GNUSTEP_INSTANCE); \
+ 	$(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GNUSTEP_INSTANCE) |  \
+-	  (cd $(GNUSTEP_DOC)/$(DOC_INSTALL_DIR); $(TAR) xf -)$(END_ECHO)
++	  (cd $(GNUSTEP_DOC)/$(DOC_INSTALL_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) \
+ 	      $(GNUSTEP_DOC)/$(DOC_INSTALL_DIR)/$(GNUSTEP_INSTANCE)$(END_ECHO)
+diff --git a/Instance/Shared/bundle.make b/Instance/Shared/bundle.make
+index d31e2a56..25259eb6 100644
+--- a/Instance/Shared/bundle.make
++++ b/Instance/Shared/bundle.make
+@@ -413,7 +413,7 @@ shared-instance-bundle-install:: $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH)
+         $(MKINSTALLDIRS) $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH); \
+ 	(cd $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_LOCAL_PATH); \
+ 	    $(TAR) chf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)) \
+-	 | (cd $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH); $(TAR) xf -)$(END_ECHO)
++	 | (cd $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) \
+ 	  $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)$(END_ECHO)
+@@ -423,7 +423,7 @@ shared-instance-bundle-copy_into_dir::
+ 	$(ECHO_COPYING_BUNDLE_INTO_DIR)rm -rf $(COPY_INTO_DIR)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_LOCAL_PATH)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME); \
+ 	(cd $(GNUSTEP_BUILD_DIR); \
+ 	    $(TAR) chf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GNUSTEP_SHARED_BUNDLE_INSTALL_LOCAL_PATH)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)) \
+-	 | (cd $(COPY_INTO_DIR); $(TAR) xf -)$(END_ECHO)
++	 | (cd $(COPY_INTO_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ 
+ shared-instance-bundle-uninstall::
+ 	$(ECHO_NOTHING)cd $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH); rm -rf $(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)$(END_ECHO)
+diff --git a/Instance/framework.make b/Instance/framework.make
+index f314d446..8e427a5d 100644
+--- a/Instance/framework.make
++++ b/Instance/framework.make
+@@ -670,7 +670,7 @@ internal-framework-install_:: $(FRAMEWORK_INSTALL_DIR) \
+ 	$(ECHO_INSTALLING)(cd $(GNUSTEP_BUILD_DIR); \
+ 	  $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list \
+ 	    $(FRAMEWORK_DIR_NAME)) \
+-	    | (cd $(FRAMEWORK_INSTALL_DIR); $(TAR) xf -)$(END_ECHO)
++	    | (cd $(FRAMEWORK_INSTALL_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME)$(END_ECHO)
+ endif
+@@ -710,7 +710,7 @@ else
+ 
+ internal-framework-install_:: $(FRAMEWORK_INSTALL_DIR)
+ 	$(ECHO_INSTALLING)rm -rf $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME); \
+-	(cd $(GNUSTEP_BUILD_DIR); $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(FRAMEWORK_DIR_NAME)) | (cd $(FRAMEWORK_INSTALL_DIR); $(TAR) xf -)$(END_ECHO)
++	(cd $(GNUSTEP_BUILD_DIR); $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(FRAMEWORK_DIR_NAME)) | (cd $(FRAMEWORK_INSTALL_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME)$(END_ECHO)
+ endif
+@@ -731,7 +731,7 @@ internal-framework-install_:: $(FRAMEWORK_INSTALL_DIR) \
+ 	(cd $(GNUSTEP_BUILD_DIR);\
+ 	 $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list \
+ 	        $(FRAMEWORK_DIR_NAME)) | (cd $(FRAMEWORK_INSTALL_DIR); \
+-	                                  $(TAR) xf -)$(END_ECHO)
++	                                  $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME)$(END_ECHO)
+ endif
+@@ -745,7 +745,7 @@ endif
+         $(MKINSTALLDIRS) $(HEADER_FILES_INSTALL_DIR); \
+ 	cd $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_VERSION_DIR_NAME)/Headers ; \
+           $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list . | (cd  $(GNUSTEP_HEADERS)/$(HEADER_FILES_INSTALL_DIR); \
+-          $(TAR) xf - ); \
++          $(TAR) $(TAR_EXTRACT_FLAGS) -xf - ); \
+ 	$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)cd $(GNUSTEP_HEADERS); \
+diff --git a/Instance/gswbundle.make b/Instance/gswbundle.make
+index 802e75d4..19ac9434 100644
+--- a/Instance/gswbundle.make
++++ b/Instance/gswbundle.make
+@@ -248,7 +248,7 @@ $(GSWBUNDLE_DIR)/Resources/WebServer:
+ 
+ internal-gswbundle-install_:: $(GSWBUNDLE_INSTALL_DIR) shared-instance-headers-install
+ 	$(ECHO_INSTALLING)rm -rf $(GSWBUNDLE_INSTALL_DIR)/$(GSWBUNDLE_DIR_NAME); \
+-	(cd $(GNUSTEP_BUILD_DIR); $(TAR) chX - $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GSWBUNDLE_DIR_NAME)) | (cd $(GSWBUNDLE_INSTALL_DIR); $(TAR) xf -)$(END_ECHO)
++	(cd $(GNUSTEP_BUILD_DIR); $(TAR) chX - $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GSWBUNDLE_DIR_NAME)) | (cd $(GSWBUNDLE_INSTALL_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) $(GSWBUNDLE_INSTALL_DIR)/$(GSWBUNDLE_DIR_NAME)$(END_ECHO)
+ endif
+diff --git a/rules.make b/rules.make
+index 91953b29..192ca3af 100644
+--- a/rules.make
++++ b/rules.make
+@@ -96,6 +96,18 @@ else
+   endif
+ endif
+ 
++#
++# Bundles, frameworks and documentation are installed with tar, which
++# keeps the owner and the modes recorded in the archive when root
++# extracts.  They would then belong to the user who built them, writable
++# by that user's group if the umask was 002, while everything installed
++# with $(INSTALL) or cp belongs to the installing user and follows its
++# umask.  GNU tar and bsdtar extract like cp with these options; the tar
++# of OpenBSD and NetBSD already does unless given -p, and has no such
++# options.
++#
++TAR_EXTRACT_FLAGS := $(shell $(TAR) --version 2>/dev/null | grep -q -e 'GNU tar' -e bsdtar && echo --no-same-owner --no-same-permissions)
++
+ #
+ # Prepare the arguments to install to set user/group of installed files
+ #
