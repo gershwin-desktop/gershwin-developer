@@ -166,6 +166,11 @@ not carry GNUstep's Distributed Objects (the prefix is set to socket ports
 and gdomap), and it has no Windows fonts (the bundled fonts are the Windows
 defaults).
 
+## Building in a cloud VM
+
+`Library/Scripts/cloud-setup.sh` turns an Ubuntu VM into a complete build
+environment, see [CloudBuild.md](Library/Documentation/CloudBuild.md).
+
 ## Pinned upstream libraries
 
 The upstream libraries (`libobjc2`, `tools-make`, `libs-base`, `libs-gui`,
