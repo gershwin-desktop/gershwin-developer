@@ -46,6 +46,7 @@
 #import "../JUnitReporter.h"
 #import "UITestStrayApps.h"
 #import "UITestDetachedLaunch.h"
+#import "UITestScreenHistory.h"
 
 static NSString *runner = @"/System/Library/Tools/run_uitest";
 static NSString *sourcesRoot = @"/Developer/Library/Sources";
@@ -986,9 +987,11 @@ static BOOL
 runScript(NSString *abs, GSUITestResult *result)
 {
   NSSet *before = UITestDriveUIPids(@"/tmp");
+  UITestScreenHistoryMark();
   BOOL ok = runScriptBody(abs, result);
   if (!ok)
     {
+      UITestScreenHistoryReport(stderr, [[abs lastPathComponent] UTF8String]);
       NSSet *keep = [NSSet setWithObjects: @"Menu", @"Workspace", @"Dock",
         @"WindowManager", nil];
       NSString *display = nil;
@@ -1207,6 +1210,7 @@ main()
   int run = 0;
   double suiteStart = nowSeconds();
   NSMutableArray *results = [NSMutableArray array];
+  UITestScreenHistoryStart();
   for (NSString *group in
     [[groups allKeys] sortedArrayUsingSelector:@selector(compare:)])
     {

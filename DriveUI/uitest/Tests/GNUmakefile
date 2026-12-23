@@ -18,7 +18,10 @@ ADDITIONAL_OBJCFLAGS += -Wno-deprecated
 ADDITIONAL_OBJCCFLAGS += -Wno-deprecated
 
 uitest_tests_OBJC_FILES=uitest_tests.m UITestStrayApps.m UITestDetachedLaunch.m ../JUnitReporter.m
+uitest_tests_C_FILES=UITestScreenHistory.c
 uitest_tests_LIBRARIES = gnustep-gui gnustep-base objc
+uitest_tests_CFLAGS += $(shell pkg-config --cflags xcb 2>/dev/null)
+uitest_tests_TOOL_LIBS += $(shell pkg-config --libs xcb 2>/dev/null || echo -lxcb) -lpthread
 
 include $(GNUSTEP_MAKEFILES)/tool.make
 
