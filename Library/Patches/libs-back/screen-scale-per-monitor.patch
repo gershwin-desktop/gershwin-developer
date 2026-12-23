@@ -281,36 +281,6 @@ index 26e887c..664986b 100644
          int randr_event_type = randrEventBase + RRScreenChangeNotify;
          if (xEvent.type == randr_event_type
              && (xEvent.xconfigure.window == RootWindow(dpy, defScreen)))
-diff --git a/Source/x11/XGServerEvent.m.orig b/Source/x11/XGServerEvent.m.orig
-index b03598a..26e887c 100644
---- a/Source/x11/XGServerEvent.m.orig
-+++ b/Source/x11/XGServerEvent.m.orig
-@@ -1942,11 +1942,22 @@ posixFileDescriptor: (NSPosixFileDescriptor*)fileDescriptor
-         if (xEvent.type == randr_event_type
-             && (xEvent.xconfigure.window == RootWindow(dpy, defScreen)))
-           {
--            // Check if other RandR events are waiting in the queue.
-+            /* Check if other RandR events are waiting in the queue and
-+             * collapse the burst onto the newest one: an output switched
-+             * off at the old size is followed by the screen shrinking, and
-+             * Xlib's idea of the screen size (DisplayWidth/DisplayHeight)
-+             * must come from the last event, not the first.
-+             */
-             XSync(dpy, 0);
--            while (XCheckTypedEvent(dpy, randr_event_type, &xEvent)) {;}
--                    
-+            while (XCheckTypedEvent(dpy, randr_event_type, &xEvent))
-+              {
-+                *event = xEvent;
-+              }
-+
-             XRRUpdateConfiguration(event);
-+            /* Re-read monitors and the root size before the gui rebuilds
-+             * its NSScreens from them. */
-+            [self screenList];
-             // Regenerate NSScreens
-             [NSScreen resetScreens];
-             // Notify application about screen parameters change
 diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
 index f1f4d6d..d3ba110 100644
 --- a/Source/x11/XGServerWindow.m
@@ -1117,25 +1087,6 @@ index f1f4d6d..d3ba110 100644
  }
  
  // `screen` is a monitor index not X11 screen
-diff --git a/Source/x11/XGServerWindow.m.orig b/Source/x11/XGServerWindow.m.orig
-index c5a70bc..f1f4d6d 100644
---- a/Source/x11/XGServerWindow.m.orig
-+++ b/Source/x11/XGServerWindow.m.orig
-@@ -4744,7 +4744,13 @@ _workAreas(Display *dpy, Window root)
-     }
-   
- #ifdef HAVE_XRANDR
--  XRRScreenResources *screen_res = XRRGetScreenResources(dpy, root);
-+  /* Only outputs driven by a CRTC become screens, and the server already
-+   * knows their configuration.  XRRGetScreenResources would make it probe
-+   * every output for connected displays first, which costs tens of
-+   * milliseconds per call (over 70 ms on some ARM boards) and runs at
-+   * every application start and every screen change.
-+   */
-+  XRRScreenResources *screen_res = XRRGetScreenResourcesCurrent(dpy, root);
- 
-   if (screen_res != NULL)
-     {
 diff --git a/Source/x11/cursorscale.c b/Source/x11/cursorscale.c
 new file mode 100644
 index 0000000..7c050f5
