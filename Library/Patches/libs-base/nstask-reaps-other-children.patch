@@ -1,0 +1,191 @@
+diff --git a/Source/NSTask.m b/Source/NSTask.m
+index 5f28f34..03714c6 100644
+--- a/Source/NSTask.m
++++ b/Source/NSTask.m
+@@ -1533,75 +1533,37 @@ GSPrivateCheckTasks()
+ 
+   if (YES == hadChildSignal)
+     {
+-      int result;
+-      int status;
++      NSArray	*a;
++      unsigned	c;
+ 
+       hadChildSignal = NO;
+ 
+-      do
++      /* Collect the children we launched, and no others:  waiting for
++       * any child (a pid of -1) would also take the exit status of a
++       * child started by other code in this process (fork(), popen(),
++       * system(), another library), whose own waitpid() would then fail.
++       * The lock is held while a task is launched and recorded, so the
++       * task of a child which has just ended is in activeTasks by now.
++       * The tasks are retained by activeTasks (and by the array) until
++       * their children have been collected.
++       */
++      [tasksLock lock];
++      a = NSAllMapTableValues(activeTasks);
++      [tasksLock unlock];
++      c = [a count];
++      while (c-- > 0)
+ 	{
+-	  NSTask	*t = nil;
++	  NSConcreteUnixTask	*t = [a objectAtIndex: c];
+ 
+-	  /* The lock is held while a task is launched and recorded, so any
+-	   * child we collect here has already been added to activeTasks.
+-	   * Otherwise we could collect a child which another thread has just
+-	   * launched, find no task for it, and lose its exit status (leaving
+-	   * the other thread in -waitUntilExit for ever).
+-	   */
+-	  [tasksLock lock];
+-	  errno = 0;
+-	  result = waitpid(-1, &status, WNOHANG);
+-	  if (result > 0)
+-	    {
+-	      t = (NSTask*)NSMapGet(activeTasks, (void*)(intptr_t)result);
+-	      IF_NO_ARC([[t retain] autorelease];)
+-	    }
+-#if	defined(WAITDEBUG)
+-	  else if (result < 0)
+-	    {
+-	      NSLog(@"waitpid result %d, error %@", result, [NSError _last]);
+-	    }
+-#endif
+-	  [tasksLock unlock];
+-	  if (result > 0)
++	  if (NO == t->_hasCollected)
+ 	    {
+-	      if (t != nil)
+-		{
+-		  if (WIFEXITED(status))
+-		    {
+-#if	defined(WAITDEBUG)
+-		      NSLog(@"waitpid %d, exit status = %d",
+-			result, status);
+-#endif
+-		      [t _terminatedChild: WEXITSTATUS(status)
+-                        reason: NSTaskTerminationReasonExit];
+-		      found = YES;
+-		    }
+-		  else if (WIFSIGNALED(status))
+-		    {
+-#if	defined(WAITDEBUG)
+-		      NSLog(@"waitpid %d, termination status = %d",
+-			result, status);
+-#endif
+-		      [t _terminatedChild: WTERMSIG(status)
+-                        reason: NSTaskTerminationReasonUncaughtSignal];
+-		      found = YES;
+-		    }
+-		  else
+-		    {
+-		      NSLog(@"Warning ... task %d neither exited nor signalled",
+-			result);
+-		    }
+-		}
+-#if	defined(WAITDEBUG)
+-	      else
++	      [t _collectChild];
++	      if (YES == t->_hasCollected)
+ 		{
+-		  NSLog(@"Received signal for unknown child %d", result);
++		  found = YES;
+ 		}
+-#endif
+ 	    }
+ 	}
+-      while (result > 0);
+     }
+   return found;
+ }
+diff --git a/Tests/base/NSTask/otherChildren.m b/Tests/base/NSTask/otherChildren.m
+new file mode 100644
+index 0000000..58e33fe
+--- /dev/null
++++ b/Tests/base/NSTask/otherChildren.m
+@@ -0,0 +1,84 @@
++#import <Foundation/Foundation.h>
++#import "ObjectTesting.h"
++
++#if	!defined(_WIN32)
++#include <errno.h>
++#include <sys/types.h>
++#include <sys/wait.h>
++#include <unistd.h>
++#endif
++
++/* A child process which was not started by NSTask belongs to the code
++ * which started it:  NSTask must leave its exit status alone, however
++ * many tasks start and end in the meantime.
++ */
++int
++main()
++{
++  NSAutoreleasePool	*arp = [NSAutoreleasePool new];
++#if	!defined(_WIN32)
++  NSString		*path;
++  NSDate		*limit;
++  NSTask		*task;
++  pid_t			pid;
++  pid_t			result = 0;
++  int			status = 0;
++  int			e = 0;
++  int			i;
++
++  path = [[[[[NSFileManager defaultManager] currentDirectoryPath]
++    stringByAppendingPathComponent: @"Helpers"]
++    stringByAppendingPathComponent: @"obj"]
++    stringByAppendingPathComponent: @"testsimple"];
++
++  /* Make sure that NSTask is watching for the end of child processes
++   * before our own child ends.
++   */
++  task = [NSTask launchedTaskWithLaunchPath: path arguments: [NSArray array]];
++  [task waitUntilExit];
++
++  pid = fork();
++  if (0 == pid)
++    {
++      _exit(7);
++    }
++  PASS(pid > 0, "can start a child process with fork()")
++
++  /* Let NSTask notice the end of that child and of children of its own.
++   */
++  for (i = 0; i < 3; i++)
++    {
++      task = [NSTask launchedTaskWithLaunchPath: path
++				      arguments: [NSArray array]];
++      [task waitUntilExit];
++      PASS(NO == [task isRunning] && 0 == [task terminationStatus],
++	"a task started while another child exists ends normally")
++    }
++  limit = [NSDate dateWithTimeIntervalSinceNow: 1.0];
++  while ([limit timeIntervalSinceNow] > 0.0)
++    {
++      [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode
++			       beforeDate: limit];
++    }
++
++  /* The child has long ended:  we give up after ten seconds anyway.
++   */
++  for (i = 0; i < 100; i++)
++    {
++      errno = 0;
++      result = waitpid(pid, &status, WNOHANG);
++      e = errno;
++      if (0 != result)
++	{
++	  break;
++	}
++      [NSThread sleepForTimeInterval: 0.1];
++    }
++  PASS(result == pid, "waitpid() finds the child started with fork() (%s)",
++    result < 0 ? strerror(e) : "found")
++  PASS(result == pid && WIFEXITED(status) && 7 == WEXITSTATUS(status),
++    "the child started with fork() has its exit status")
++#endif
++  [arp release];
++  return 0;
++}
