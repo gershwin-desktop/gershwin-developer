@@ -1,0 +1,952 @@
+diff --git a/Instance/Documentation/autogsdoc.make b/Instance/Documentation/autogsdoc.make
+index 8af56ab9..dd239a3d 100644
+--- a/Instance/Documentation/autogsdoc.make
++++ b/Instance/Documentation/autogsdoc.make
+@@ -138,9 +138,9 @@ endif
+ internal-doc-install_:: 
+ 	$(ECHO_INSTALLING)rm -rf $(GNUSTEP_DOC)/$(AGSDOC_INSTALL_DIR); \
+ 	$(MKDIRS) $(GNUSTEP_DOC)/$(AGSDOC_INSTALL_DIR); \
+-	(cd $(AGSDOC_LOCAL_DIR); $(TAR) cf - -X \
++	(cd $(AGSDOC_LOCAL_DIR) || exit 1; $(TAR) cf - -X \
+ 	$(GNUSTEP_MAKEFILES)/tar-exclude-list \
+-	* | (cd $(GNUSTEP_DOC)/$(AGSDOC_INSTALL_DIR); \
++	* | (cd $(GNUSTEP_DOC)/$(AGSDOC_INSTALL_DIR) || exit 1; \
+ 	$(TAR) $(TAR_EXTRACT_FLAGS) -xf -))$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) \
+diff --git a/Instance/Documentation/javadoc.make b/Instance/Documentation/javadoc.make
+index b89dba88..fc32f8dc 100644
+--- a/Instance/Documentation/javadoc.make
++++ b/Instance/Documentation/javadoc.make
+@@ -77,7 +77,7 @@ ifneq ($(JAVADOC_FILES),)
+ internal-doc-install_:: 
+ 	$(ECHO_INSTALLING)rm -rf $(GNUSTEP_DOC)/$(DOC_INSTALL_DIR)/$(GNUSTEP_INSTANCE); \
+ 	$(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GNUSTEP_INSTANCE) |  \
+-	  (cd $(GNUSTEP_DOC)/$(DOC_INSTALL_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
++	  (cd $(GNUSTEP_DOC)/$(DOC_INSTALL_DIR) || exit 1; $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) \
+ 	      $(GNUSTEP_DOC)/$(DOC_INSTALL_DIR)/$(GNUSTEP_INSTANCE)$(END_ECHO)
+diff --git a/Instance/Shared/bundle.make b/Instance/Shared/bundle.make
+index 25259eb6..933fdb1c 100644
+--- a/Instance/Shared/bundle.make
++++ b/Instance/Shared/bundle.make
+@@ -411,9 +411,9 @@ endif
+ shared-instance-bundle-install:: $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH)
+ 	$(ECHO_INSTALLING_BUNDLE)rm -rf $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME); \
+         $(MKINSTALLDIRS) $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH); \
+-	(cd $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_LOCAL_PATH); \
++	(cd $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_LOCAL_PATH) || exit 1; \
+ 	    $(TAR) chf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)) \
+-	 | (cd $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
++	 | (cd $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH) || exit 1; $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) \
+ 	  $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)$(END_ECHO)
+@@ -421,9 +421,9 @@ endif
+ 
+ shared-instance-bundle-copy_into_dir::
+ 	$(ECHO_COPYING_BUNDLE_INTO_DIR)rm -rf $(COPY_INTO_DIR)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_LOCAL_PATH)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME); \
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	    $(TAR) chf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GNUSTEP_SHARED_BUNDLE_INSTALL_LOCAL_PATH)/$(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)) \
+-	 | (cd $(COPY_INTO_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
++	 | (cd $(COPY_INTO_DIR) || exit 1; $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ 
+ shared-instance-bundle-uninstall::
+-	$(ECHO_NOTHING)cd $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH); rm -rf $(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)$(END_ECHO)
++	$(ECHO_NOTHING)cd $(GNUSTEP_SHARED_BUNDLE_INSTALL_PATH) || exit 1; rm -rf $(GNUSTEP_SHARED_BUNDLE_INSTALL_NAME)$(END_ECHO)
+diff --git a/Instance/application.make b/Instance/application.make
+index d1ce9df0..d4b9d2cc 100644
+--- a/Instance/application.make
++++ b/Instance/application.make
+@@ -364,7 +364,7 @@ ifeq ($(HAS_LN_S), yes)
+ # and other packaging relocation tricks.
+ internal-install-app-wrapper: $(GNUSTEP_TOOLS)/$(GNUSTEP_TARGET_LDIR)
+ 	$(ECHO_NOTHING)\
+-	  cd $(GNUSTEP_TOOLS)/$(GNUSTEP_TARGET_LDIR); \
++	  cd $(GNUSTEP_TOOLS)/$(GNUSTEP_TARGET_LDIR) || exit 1; \
+ 	  $(RM_LN_S) $(GNUSTEP_INSTANCE); \
+ 	  $(LN_S_RECURSIVE) `$(REL_PATH_SCRIPT) $(GNUSTEP_TOOLS)/$(GNUSTEP_TARGET_LDIR) $(APP_INSTALL_DIR)/$(APP_FILE_NAME) short` \
+ 	          $(GNUSTEP_INSTANCE)$(END_ECHO)
+diff --git a/Instance/framework.make b/Instance/framework.make
+index 8e427a5d..d14c2488 100644
+--- a/Instance/framework.make
++++ b/Instance/framework.make
+@@ -376,7 +376,7 @@ ifeq ($(MAKE_CURRENT_VERSION),yes)
+ # rebuilding the symlink every single time, which is a waste of time.
+ UPDATE_CURRENT_SYMLINK_RULE = $(FRAMEWORK_DIR)/Versions/Current
+ $(FRAMEWORK_DIR)/Versions/Current: $(FRAMEWORK_VERSION_DIR)
+-	$(ECHO_UPDATING_VERSION_SYMLINK)cd $(FRAMEWORK_DIR)/Versions; \
++	$(ECHO_UPDATING_VERSION_SYMLINK)cd $(FRAMEWORK_DIR)/Versions || exit 1; \
+ 	$(RM_LN_S) Current; \
+ 	$(LN_S) $(CURRENT_VERSION_NAME) Current$(END_ECHO)
+ 
+@@ -396,7 +396,7 @@ build-framework-dirs: $(DERIVED_SOURCES_DIR) \
+                       $(FRAMEWORK_RESOURCE_DIRS) \
+                       $(UPDATE_CURRENT_SYMLINK_RULE)
+ ifeq ($(FRAMEWORK_VERSION_SUPPORT), yes)
+-	$(ECHO_NOTHING)cd $(FRAMEWORK_DIR); \
++	$(ECHO_NOTHING)cd $(FRAMEWORK_DIR) || exit 1; \
+ 	  if [ ! -h "Resources" ]; then \
+ 	    $(RM_LN_S) Resources; \
+ 	    $(LN_S_RECURSIVE) Versions/Current/Resources Resources; \
+@@ -406,7 +406,7 @@ ifeq ($(FRAMEWORK_VERSION_SUPPORT), yes)
+ 	    $(LN_S_RECURSIVE) Versions/Current/Headers Headers; \
+ 	  fi$(END_ECHO)
+ endif
+-	$(ECHO_NOTHING)cd $(DERIVED_SOURCES_DIR); \
++	$(ECHO_NOTHING)cd $(DERIVED_SOURCES_DIR) || exit 1; \
+ 	  if [ ! -h "$(HEADER_FILES_INSTALL_DIR)" ]; then \
+ 	    $(RM_LN_S) ./$(HEADER_FILES_INSTALL_DIR); \
+ 	    $(LN_S_RECURSIVE) ../$(FRAMEWORK_DIR_NAME)/Headers \
+@@ -542,7 +542,7 @@ $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework/$(GNUSTEP_TARGET_LDIR):
+ 
+ $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework/$(GNUSTEP_TARGET_LDIR)/$(GNUSTEP_INSTANCE): $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework/$(GNUSTEP_TARGET_LDIR)
+ ifeq ($(MAKE_CURRENT_VERSION),yes)
+-	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework; \
++	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework || exit 1; \
+ 	$(RM_LN_S) $(GNUSTEP_INSTANCE); \
+ 	$(LN_S) Versions/Current/$(GNUSTEP_TARGET_LDIR)/$(GNUSTEP_INSTANCE) $(GNUSTEP_INSTANCE)$(END_ECHO)
+ endif
+@@ -568,7 +568,7 @@ $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework/$(GNUSTEP_TARGET_LDIR):
+ 
+ $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework/$(GNUSTEP_TARGET_LDIR)/$(GNUSTEP_INSTANCE): $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework/$(GNUSTEP_TARGET_LDIR)
+ ifeq ($(MAKE_CURRENT_VERSION),yes)
+-	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework/$(GNUSTEP_TARGET_LDIR); \
++	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR)/$(GNUSTEP_INSTANCE).framework/$(GNUSTEP_TARGET_LDIR) || exit 1; \
+ 	$(RM_LN_S) $(GNUSTEP_INSTANCE) $(FRAMEWORK_LIBRARY_FILE); \
+ 	$(LN_S) `$(REL_PATH_SCRIPT) $(GNUSTEP_TARGET_LDIR) \
+ 	                            Versions/Current/$(GNUSTEP_TARGET_LDIR)/$(GNUSTEP_INSTANCE) short` \
+@@ -601,7 +601,7 @@ ifeq ($(OBJ_FILES_TO_LINK),)
+ endif
+ 	$(ECHO_LINKING) \
+ 	$(LIB_LINK_CMD) || $(RM) $(FRAMEWORK_FILE) ; \
+-	(cd $(LIB_LINK_OBJ_DIR); \
++	(cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+ 	  $(RM_LN_S) $(GNUSTEP_INSTANCE); \
+ 	  $(LN_S) $(LIB_LINK_FRAMEWORK_FILE) $(GNUSTEP_INSTANCE)) \
+ 	$(END_ECHO)
+@@ -667,26 +667,26 @@ ifeq ($(FOUNDATION_LIB),gnu)
+ internal-framework-install_:: $(FRAMEWORK_INSTALL_DIR) \
+                       $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR) \
+                       $(GNUSTEP_HEADERS) shared-instance-pkgconfig-install
+-	$(ECHO_INSTALLING)(cd $(GNUSTEP_BUILD_DIR); \
++	$(ECHO_INSTALLING)(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	  $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list \
+ 	    $(FRAMEWORK_DIR_NAME)) \
+-	    | (cd $(FRAMEWORK_INSTALL_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
++	    | (cd $(FRAMEWORK_INSTALL_DIR) || exit 1; $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME)$(END_ECHO)
+ endif
+ ifeq ($(strip),yes)
+ 	$(ECHO_STRIPPING)$(STRIP) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_FILE_NAME)$(END_ECHO)
+ endif
+-	$(ECHO_INSTALLING_HEADERS)cd $(GNUSTEP_HEADERS); \
++	$(ECHO_INSTALLING_HEADERS)cd $(GNUSTEP_HEADERS) || exit 1; \
+ 	$(RM_LN_S) $(HEADER_FILES_INSTALL_DIR); \
+ 	$(LN_S_RECURSIVE) `$(REL_PATH_SCRIPT) $(GNUSTEP_HEADERS) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME)/Headers short` $(HEADER_FILES_INSTALL_DIR); \
+ 	$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+-	$(ECHO_CHOWNING)cd $(GNUSTEP_HEADERS); \
++	$(ECHO_CHOWNING)cd $(GNUSTEP_HEADERS) || exit 1; \
+ 	$(CHOWN) $(CHOWN_TO) $(HEADER_FILES_INSTALL_DIR); \
+ 	$(END_ECHO)
+ endif
+-	$(ECHO_NOTHING)cd $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR); \
++	$(ECHO_NOTHING)cd $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR) || exit 1; \
+ 	$(RM_LN_S) $(FRAMEWORK_LIBRARY_FILE); \
+ 	$(RM_LN_S) $(SONAME_FRAMEWORK_FILE); \
+ 	$(RM_LN_S) $(VERSION_FRAMEWORK_LIBRARY_FILE); \
+@@ -696,7 +696,7 @@ endif
+ 	fi; \
+ 	$(LN_S) `$(REL_PATH_SCRIPT) $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_LIBRARY_DIR_NAME)/$(VERSION_FRAMEWORK_LIBRARY_FILE) short` $(VERSION_FRAMEWORK_LIBRARY_FILE)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+-	$(ECHO_CHOWNING)cd $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR); \
++	$(ECHO_CHOWNING)cd $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR) || exit 1; \
+ 	$(CHOWN) $(CHOWN_TO) $(FRAMEWORK_LIBRARY_FILE); \
+ 	if test -r "$(SONAME_FRAMEWORK_FILE)"; then \
+ 	  $(CHOWN) $(CHOWN_TO) $(SONAME_FRAMEWORK_FILE); \
+@@ -710,7 +710,7 @@ else
+ 
+ internal-framework-install_:: $(FRAMEWORK_INSTALL_DIR)
+ 	$(ECHO_INSTALLING)rm -rf $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME); \
+-	(cd $(GNUSTEP_BUILD_DIR); $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(FRAMEWORK_DIR_NAME)) | (cd $(FRAMEWORK_INSTALL_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list $(FRAMEWORK_DIR_NAME)) | (cd $(FRAMEWORK_INSTALL_DIR) || exit 1; $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME)$(END_ECHO)
+ endif
+@@ -728,9 +728,9 @@ internal-framework-install_:: $(FRAMEWORK_INSTALL_DIR) \
+                       $(DLL_INSTALLATION_DIR)
+ 	$(ECHO_INSTALLING)\
+ 	rm -rf $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME); \
+-	(cd $(GNUSTEP_BUILD_DIR);\
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1;\
+ 	 $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list \
+-	        $(FRAMEWORK_DIR_NAME)) | (cd $(FRAMEWORK_INSTALL_DIR); \
++	        $(FRAMEWORK_DIR_NAME)) | (cd $(FRAMEWORK_INSTALL_DIR) || exit 1; \
+ 	                                  $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME)$(END_ECHO)
+@@ -738,17 +738,17 @@ endif
+ ifeq ($(strip),yes)
+ 	$(ECHO_STRIPPING)$(STRIP) $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_FILE_NAME)$(END_ECHO)
+ endif
+-	$(ECHO_INSTALLING_HEADERS)cd $(GNUSTEP_HEADERS); \
++	$(ECHO_INSTALLING_HEADERS)cd $(GNUSTEP_HEADERS) || exit 1; \
+ 	if test -d "$(HEADER_FILES_INSTALL_DIR)"; then \
+ 	  rm -Rf $(HEADER_FILES_INSTALL_DIR); \
+ 	fi; \
+         $(MKINSTALLDIRS) $(HEADER_FILES_INSTALL_DIR); \
+-	cd $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_VERSION_DIR_NAME)/Headers ; \
+-          $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list . | (cd  $(GNUSTEP_HEADERS)/$(HEADER_FILES_INSTALL_DIR); \
++	cd $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_VERSION_DIR_NAME)/Headers || exit 1; \
++          $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list . | (cd  $(GNUSTEP_HEADERS)/$(HEADER_FILES_INSTALL_DIR) || exit 1; \
+           $(TAR) $(TAR_EXTRACT_FLAGS) -xf - ); \
+ 	$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+-	$(ECHO_CHOWNING)cd $(GNUSTEP_HEADERS); \
++	$(ECHO_CHOWNING)cd $(GNUSTEP_HEADERS) || exit 1; \
+ 	$(CHOWN) -R $(CHOWN_TO) $(HEADER_FILES_INSTALL_DIR); \
+ 	$(END_ECHO)
+ endif
+@@ -792,7 +792,7 @@ internal-framework-uninstall_:: shared-instance-pkgconfig-uninstall
+ 	fi; \
+ 	$(RM_LN_S) $(GNUSTEP_HEADERS)/$(HEADER_FILES_INSTALL_DIR) ; \
+ 	rm -rf $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME) ; \
+-	cd $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR); \
++	cd $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR) || exit 1; \
+ 	$(RM_LN_S) $(FRAMEWORK_LIBRARY_FILE); \
+ 	$(RM_LN_S) $(SONAME_FRAMEWORK_FILE); \
+ 	$(RM_LN_S) $(VERSION_FRAMEWORK_LIBRARY_FILE); \
+@@ -808,9 +808,9 @@ internal-framework-uninstall_::
+ 	fi; \
+ 	$(RM_LN_S) $(GNUSTEP_HEADERS)/$(HEADER_FILES_INSTALL_DIR) ; \
+ 	rm -rf $(FRAMEWORK_INSTALL_DIR)/$(FRAMEWORK_DIR_NAME) ; \
+-	cd $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR); \
++	cd $(GNUSTEP_LIBRARIES)/$(GNUSTEP_TARGET_LDIR) || exit 1; \
+ 	$(RM_LN_S) $(FRAMEWORK_LIBRARY_FILE); \
+-	cd $(DLL_INSTALLATION_DIR); \
++	cd $(DLL_INSTALLATION_DIR) || exit 1; \
+ 	$(RM_LN_S) $(LIB_LINK_DLL_FILE); \
+ 	$(END_ECHO)
+ endif
+diff --git a/Instance/gswbundle.make b/Instance/gswbundle.make
+index 19ac9434..fadfa79b 100644
+--- a/Instance/gswbundle.make
++++ b/Instance/gswbundle.make
+@@ -133,7 +133,7 @@ endif
+ gswbundle-components: $(GSWBUNDLE_DIR)
+ ifneq ($(strip $(COMPONENTS)),)
+ 	@(echo "Linking components into the bundle wrapper..."; \
+-        cd $(GSWBUNDLE_DIR)/Resources; \
++        cd $(GSWBUNDLE_DIR)/Resources || exit 1; \
+         for component in $(COMPONENTS); do \
+ 	  if [ -d ../../$$component ]; then \
+ 	    $(LN_S) -f ../../$$component ./;\
+@@ -143,13 +143,13 @@ ifneq ($(strip $(COMPONENTS)),)
+         for l in $(LANGUAGES); do \
+ 	  if [ -d ../../$$l.lproj ]; then \
+ 	    $(MKDIRS) $$l.lproj; \
+-	    cd $$l.lproj; \
++	    cd $$l.lproj || exit 1; \
+ 	    for f in $(COMPONENTS); do \
+ 	      if [ -d ../../../$$l.lproj/$$f ]; then \
+ 	        $(LN_S) -f ../../../$$l.lproj/$$f .;\
+ 	      fi;\
+ 	    done;\
+-	    cd ..; \
++	    cd .. || exit 1; \
+ 	  fi;\
+ 	done)
+ endif
+@@ -158,7 +158,7 @@ gswbundle-resource-files: $(GSWBUNDLE_DIR)/bundle-info.plist \
+                           $(GSWBUNDLE_DIR)/Resources/Info-gnustep.plist
+ ifneq ($(strip $(RESOURCE_FILES)),)
+ 	@(echo "Linking resources into the bundle wrapper..."; \
+-	cd $(GSWBUNDLE_DIR)/Resources/; \
++	cd $(GSWBUNDLE_DIR)/Resources/ || exit 1; \
+ 	for ff in $(RESOURCE_FILES); do \
+ 	  $(LN_S) -f ../../$$ff .;\
+ 	done)
+@@ -167,17 +167,17 @@ endif
+ gswbundle-localized-resource-files: $(GSWBUNDLE_DIR)/Resources/Info-gnustep.plist
+ ifneq ($(strip $(LOCALIZED_RESOURCE_FILES)),)
+ 	@(echo "Linking localized resources into the bundle wrapper..."; \
+-	cd $(GSWBUNDLE_DIR)/Resources; \
++	cd $(GSWBUNDLE_DIR)/Resources || exit 1; \
+ 	for l in $(LANGUAGES); do \
+ 	  if [ -d ../../$$l.lproj ]; then \
+ 	    $(MKDIRS) $$l.lproj; \
+-	    cd $$l.lproj; \
++	    cd $$l.lproj || exit 1; \
+ 	    for f in $(LOCALIZED_RESOURCE_FILES); do \
+ 	      if [ -f ../../../$$l.lproj/$$f ]; then \
+ 	        $(LN_S) -f ../../../$$l.lproj/$$f .;\
+ 	      fi;\
+ 	    done;\
+-	    cd ..;\
++	    cd .. || exit 1;\
+ 	  else\
+ 	   echo "Warning - $$l.lproj not found - ignoring";\
+ 	  fi;\
+@@ -191,7 +191,7 @@ gswbundle-webresource-files: $(GSWBUNDLE_DIR)/Resources/WebServer \
+                               gswbundle-webresource-dir
+ ifneq ($(strip $(WEBSERVER_RESOURCE_FILES)),)
+ 	@(echo "Linking webserver resources into the application wrapper..."; \
+-	cd $(GSWBUNDLE_DIR)/Resources/WebServer; \
++	cd $(GSWBUNDLE_DIR)/Resources/WebServer || exit 1; \
+ 	for ff in $(WEBSERVER_RESOURCE_FILES); do \
+ 	  $(LN_S) -f ../../WebServerResources/$$ff .;\
+ 	done)
+@@ -201,11 +201,11 @@ gswbundle-localized-webresource-files: $(GSWBUNDLE_DIR)/Resources/WebServer \
+                                         gswbundle-webresource-dir
+ ifneq ($(strip $(LOCALIZED_WEBSERVER_RESOURCE_FILES)),)
+ 	@(echo "Linking localized web resources into the application wrapper..."; \
+-	cd $(GSWBUNDLE_DIR)/Resources/WebServer; \
++	cd $(GSWBUNDLE_DIR)/Resources/WebServer || exit 1; \
+ 	for l in $(LANGUAGES); do \
+ 	  if [ -d ../../WebServerResources/$$l.lproj ]; then \
+ 	    $(MKDIRS) $$l.lproj; \
+-	    cd $$l.lproj; \
++	    cd $$l.lproj || exit 1; \
+ 	    for f in $(LOCALIZED_WEBSERVER_RESOURCE_FILES); do \
+ 	      if [ -f ../../../WebServerResources/$$l.lproj/$$f ]; then \
+ 	        if [ ! -r $$f ]; then \
+@@ -213,7 +213,7 @@ ifneq ($(strip $(LOCALIZED_WEBSERVER_RESOURCE_FILES)),)
+ 	        fi;\
+ 	      fi;\
+ 	    done;\
+-	    cd ..; \
++	    cd .. || exit 1; \
+ 	  else \
+ 	    echo "Warning - WebServerResources/$$l.lproj not found - ignoring";\
+ 	  fi;\
+@@ -227,7 +227,7 @@ ifeq ($(PRINCIPAL_CLASS),)
+ endif
+ 
+ $(GSWBUNDLE_DIR)/bundle-info.plist: $(GSWBUNDLE_DIR)
+-	@(cd $(GSWBUNDLE_DIR); $(LN_S) -f ../bundle-info.plist .)
++	@(cd $(GSWBUNDLE_DIR) || exit 1; $(LN_S) -f ../bundle-info.plist .)
+ 
+ HAS_GSWCOMPONENTS = $($(GNUSTEP_INSTANCE)_HAS_GSWCOMPONENTS)
+ 
+@@ -248,7 +248,7 @@ $(GSWBUNDLE_DIR)/Resources/WebServer:
+ 
+ internal-gswbundle-install_:: $(GSWBUNDLE_INSTALL_DIR) shared-instance-headers-install
+ 	$(ECHO_INSTALLING)rm -rf $(GSWBUNDLE_INSTALL_DIR)/$(GSWBUNDLE_DIR_NAME); \
+-	(cd $(GNUSTEP_BUILD_DIR); $(TAR) chX - $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GSWBUNDLE_DIR_NAME)) | (cd $(GSWBUNDLE_INSTALL_DIR); $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; $(TAR) chX - $(GNUSTEP_MAKEFILES)/tar-exclude-list $(GSWBUNDLE_DIR_NAME)) | (cd $(GSWBUNDLE_INSTALL_DIR) || exit 1; $(TAR) $(TAR_EXTRACT_FLAGS) -xf -)$(END_ECHO)
+ ifneq ($(CHOWN_TO),)
+ 	$(ECHO_CHOWNING)$(CHOWN) -R $(CHOWN_TO) $(GSWBUNDLE_INSTALL_DIR)/$(GSWBUNDLE_DIR_NAME)$(END_ECHO)
+ endif
+diff --git a/Instance/rules.make b/Instance/rules.make
+index 87148b2c..99acc63a 100644
+--- a/Instance/rules.make
++++ b/Instance/rules.make
+@@ -290,12 +290,12 @@ OBJ_DIRS_TO_CREATE = $(filter-out $(GNUSTEP_OBJ_INSTANCE_DIR)/,$(sort $(dir $(OB
+ # builds its own GNUSTEP_OBJ_DIR/GNUSTEP_INSTANCE/ subdirectory and
+ # puts its object file in there.
+ $(OBJ_DIRS_TO_CREATE):
+-	$(ECHO_CREATING)cd $(GNUSTEP_BUILD_DIR); $(MKDIRS) $@$(END_ECHO)
++	$(ECHO_CREATING)cd $(GNUSTEP_BUILD_DIR) || exit 1; $(MKDIRS) $@$(END_ECHO)
+ 
+ # The rule to create the objects file directory for this specific
+ # instance.
+ $(GNUSTEP_OBJ_INSTANCE_DIR):
+-	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR); \
++	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	$(MKDIRS) ./$(GNUSTEP_OBJ_INSTANCE_DIR_NAME)/$(END_ECHO)
+ 
+ # If C++ or ObjC++ are involved, we use the C++ compiler instead of
+diff --git a/Master/application.make b/Master/application.make
+index a3451117..be3e76b5 100644
+--- a/Master/application.make
++++ b/Master/application.make
+@@ -60,16 +60,16 @@ _PLIST_INFO_FILES = $(addsuffix Info.plist,$(foreach app,$(APP_NAME),$(patsubst
+ 
+ internal-clean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) $(_PLIST_INFO_FILES) *.$(APP_EXTENSION)/$(GNUSTEP_TARGET_LDIR))
+ else
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) $(_PLIST_INFO_FILES) *.$(APP_EXTENSION))
+ endif
+ 
+ internal-distclean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); rm -rf *.$(APP_EXTENSION))
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; rm -rf *.$(APP_EXTENSION))
+ endif
+ 
+ # The following make trick extracts all apps in APP_NAME for which
+diff --git a/Master/bundle.make b/Master/bundle.make
+index 1db4b596..ff937269 100644
+--- a/Master/bundle.make
++++ b/Master/bundle.make
+@@ -53,7 +53,7 @@ _PSWRAP_C_FILES = $(foreach bundle,$(BUNDLE_NAME),$($(bundle)_PSWRAP_FILES:.psw=
+ _PSWRAP_H_FILES = $(foreach bundle,$(BUNDLE_NAME),$($(bundle)_PSWRAP_FILES:.psw=.h))
+ 
+ internal-clean::
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) $(addsuffix $(BUNDLE_EXTENSION),$(BUNDLE_NAME)))
+ 
+ internal-distclean::
+diff --git a/Master/clibrary.make b/Master/clibrary.make
+index e212b24d..904c3f4c 100644
+--- a/Master/clibrary.make
++++ b/Master/clibrary.make
+@@ -56,7 +56,7 @@ _PSWRAP_H_FILES = $(foreach lib,$(CLIBRARY_NAME),$($(lib)_PSWRAP_FILES:.psw=.h))
+ 
+ internal-clean::
+ ifneq ($(_PSWRAP_C_FILES)$(_PSWRAP_H_FILES),)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES))
+ endif
+ 
+diff --git a/Master/gswapp.make b/Master/gswapp.make
+index 962084ea..2897ec4a 100644
+--- a/Master/gswapp.make
++++ b/Master/gswapp.make
+@@ -55,16 +55,16 @@ internal-uninstall:: $(GSWAPP_NAME:=.uninstall.gswapp.variables)
+ 
+ internal-clean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf *.$(GSWAPP_EXTENSION)/$(GNUSTEP_TARGET_LDIR))
+ else
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf *.$(GSWAPP_EXTENSION))
+ endif
+ 
+ internal-distclean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf *.$(GSWAPP_EXTENSION))
+ endif
+ 
+diff --git a/Master/gswbundle.make b/Master/gswbundle.make
+index 37ab9e59..013c29f4 100644
+--- a/Master/gswbundle.make
++++ b/Master/gswbundle.make
+@@ -54,7 +54,7 @@ internal-install:: $(GSWBUNDLE_NAME:=.install.gswbundle.variables)
+ internal-uninstall:: $(GSWBUNDLE_NAME:=.uninstall.gswbundle.variables)
+ 
+ internal-clean::
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(addsuffix $(GSWBUNDLE_EXTENSION),$(GSWBUNDLE_NAME)))
+ 
+ internal-distclean::
+diff --git a/Master/library.make b/Master/library.make
+index 4e3ea6e7..fba59c52 100644
+--- a/Master/library.make
++++ b/Master/library.make
+@@ -56,7 +56,7 @@ _PSWRAP_H_FILES = $(foreach lib,$(LIBRARY_NAME),$($(lib)_PSWRAP_FILES:.psw=.h))
+ 
+ internal-clean::
+ ifneq ($(_PSWRAP_C_FILES)$(_PSWRAP_H_FILES),)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES))
+ endif
+ 
+diff --git a/Master/palette.make b/Master/palette.make
+index baf45b2b..19863b9f 100644
+--- a/Master/palette.make
++++ b/Master/palette.make
+@@ -55,16 +55,16 @@ _PSWRAP_H_FILES = $(foreach palette,$(PALETTE_NAME),$($(palette)_PSWRAP_FILES:.p
+ 
+ internal-clean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) *.palette/$(GNUSTEP_TARGET_LDIR))
+ else
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) *.palette)
+ endif
+ 
+ internal-distclean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); rm -rf *.palette)
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; rm -rf *.palette)
+ endif
+ 
+ PALETTES_WITH_SUBPROJECTS = $(strip $(foreach palette,$(PALETTE_NAME),$(patsubst %,$(palette),$($(palette)_SUBPROJECTS))))
+diff --git a/Master/rpm.make b/Master/rpm.make
+index 1d6c9166..8b6c012e 100644
+--- a/Master/rpm.make
++++ b/Master/rpm.make
+@@ -253,7 +253,7 @@ else
+ 	$(ECHO_NOTHING)cp ../$(PACKAGE_NAME)-$(PACKAGE_VERSION).tar.gz $(RPM_TOPDIR)/SOURCES/$(END_ECHO)
+ endif	
+ 	$(ECHO_NOTHING)cp $(SPEC_FILE) $(RPM_TOPDIR)/SPECS/; \
+-	cd $(RPM_TOPDIR)/SPECS/; \
++	cd $(RPM_TOPDIR)/SPECS/ || exit 1; \
+ 	if which rpmbuild > /dev/null 2>/dev/null; then \
+ 	  rpmbuild="rpmbuild"; \
+ 	else \
+diff --git a/Master/rules.make b/Master/rules.make
+index 65cf93ba..395202b3 100644
+--- a/Master/rules.make
++++ b/Master/rules.make
+@@ -66,7 +66,7 @@ jar:: all before-jar internal-jar after-jar
+ # in the Master invocation before any parallel stuff is started (to
+ # avoid race conditions in trying to create it).
+ $(GNUSTEP_OBJ_DIR):
+-	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR); \
++	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	$(MKDIRS) ./$(GNUSTEP_OBJ_DIR_NAME)$(END_ECHO)
+ 
+ # internal-after-install is used by packaging to get the list of files 
+diff --git a/Master/service.make b/Master/service.make
+index 315fb6b0..7b24f061 100644
+--- a/Master/service.make
++++ b/Master/service.make
+@@ -54,16 +54,16 @@ _PSWRAP_H_FILES = $(foreach service,$(SERVICE_NAME),$($(service)_PSWRAP_FILES:.p
+ 
+ internal-clean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) *.service/$(GNUSTEP_TARGET_LDIR))
+ else
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) *.service)
+ endif
+ 
+ internal-distclean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); rm -rf *.service)
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; rm -rf *.service)
+ endif
+ 
+ SERVICES_WITH_SUBPROJECTS = $(strip $(foreach service,$(SERVICE_NAME),$(patsubst %,$(service),$($(service)_SUBPROJECTS))))
+diff --git a/Master/source-distribution.make b/Master/source-distribution.make
+index ba7418fc..e3527588 100644
+--- a/Master/source-distribution.make
++++ b/Master/source-distribution.make
+@@ -237,9 +237,9 @@ dist: distclean
+ 	    mv ../$(VERSION_NAME) ../$(VERSION_NAME)~; \
+ 	  fi; \
+ 	  mkdir ../$(VERSION_NAME); \
+-	  $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list . | (cd ../$(VERSION_NAME); $(TAR) xf -); \
++	  $(TAR) cf - -X $(GNUSTEP_MAKEFILES)/tar-exclude-list . | (cd ../$(VERSION_NAME) || exit 1; $(TAR) xf -); \
+ 	fi; \
+-	cd ..; \
++	cd .. || exit 1; \
+ 	if [ -f $(ARCHIVE_FILE) ]; then             \
+ 	  echo "$(ARCHIVE_FILE) already exists:";    \
+ 	  echo "Saving old version in $(ARCHIVE_FILE)~"; \
+diff --git a/Master/subproject.make b/Master/subproject.make
+index 206849ff..bb3f0c57 100644
+--- a/Master/subproject.make
++++ b/Master/subproject.make
+@@ -55,7 +55,7 @@ _PSWRAP_H_FILES = $($(SUBPROJECT_NAME)_PSWRAP_FILES:.psw=.h)
+ 
+ internal-clean::
+ ifneq ($(_PSWRAP_C_FILES)$(_PSWRAP_H_FILES)$($(SUBPROJECT_NAME)_HAS_RESOURCE_BUNDLE),)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) Resources)
+ endif
+ 
+diff --git a/Master/test-application.make b/Master/test-application.make
+index c147c2d8..f0d3d80d 100644
+--- a/Master/test-application.make
++++ b/Master/test-application.make
+@@ -50,16 +50,16 @@ _PSWRAP_H_FILES = $(foreach app,$(TEST_APP_NAME),$($(app)_PSWRAP_FILES:.psw=.h))
+ 
+ internal-clean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) *.$(APP_EXTENSION)/$(GNUSTEP_TARGET_LDIR))
+ else
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES) *.$(APP_EXTENSION))
+ endif
+ 
+ internal-distclean::
+ ifeq ($(GNUSTEP_IS_FLATTENED), no)
+-	(cd $(GNUSTEP_BUILD_DIR); rm -rf *.$(APP_EXTENSION))
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; rm -rf *.$(APP_EXTENSION))
+ endif
+ 
+ TEST_APPS_WITH_SUBPROJECTS = $(strip $(foreach test-app,$(TEST_APP_NAME),$(patsubst %,$(test-app),$($(test-app)_SUBPROJECTS))))
+diff --git a/Master/test-library.make b/Master/test-library.make
+index b7373835..90a6f47e 100644
+--- a/Master/test-library.make
++++ b/Master/test-library.make
+@@ -56,7 +56,7 @@ _PSWRAP_H_FILES = $(foreach lib,$(TEST_LIBRARY_NAME),$($(lib)_PSWRAP_FILES:.psw=
+ 
+ internal-clean::
+ ifneq ($(_PSWRAP_C_FILES)$(_PSWRAP_H_FILES),)
+-	(cd $(GNUSTEP_BUILD_DIR); \
++	(cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	rm -rf $(_PSWRAP_C_FILES) $(_PSWRAP_H_FILES))
+ endif
+ 
+diff --git a/rules.make b/rules.make
+index 192ca3af..e06bf345 100644
+--- a/rules.make
++++ b/rules.make
+@@ -635,19 +635,19 @@ $(GNUSTEP_OBJ_INSTANCE_DIR)/PrecompiledHeaders/ObjCC/%.gch : % $(GNUSTEP_OBJ_INS
+ # (and the precompiled files in them) will automatically be removed
+ # when the GNUSTEP_OBJ_DIR is deleted as part of a clean.
+ $(GNUSTEP_OBJ_INSTANCE_DIR)/PrecompiledHeaders/C/:
+-	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR); \
++	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	$(MKDIRS) ./$(GNUSTEP_OBJ_INSTANCE_DIR_NAME)/PrecompiledHeaders/C/$(END_ECHO)
+ 
+ $(GNUSTEP_OBJ_INSTANCE_DIR)/PrecompiledHeaders/ObjC/:
+-	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR); \
++	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	$(MKDIRS) ./$(GNUSTEP_OBJ_INSTANCE_DIR_NAME)/PrecompiledHeaders/ObjC/$(END_ECHO)
+ 
+ $(GNUSTEP_OBJ_INSTANCE_DIR)/PrecompiledHeaders/CC/:
+-	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR); \
++	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	$(MKDIRS) ./$(GNUSTEP_OBJ_INSTANCE_DIR_NAME)/PrecompiledHeaders/CC/$(END_ECHO)
+ 
+ $(GNUSTEP_OBJ_INSTANCE_DIR)/PrecompiledHeaders/ObjCC/:
+-	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR); \
++	$(ECHO_NOTHING)cd $(GNUSTEP_BUILD_DIR) || exit 1; \
+ 	$(MKDIRS) ./$(GNUSTEP_OBJ_INSTANCE_DIR_NAME)/PrecompiledHeaders/ObjCC/$(END_ECHO)
+ 
+ endif
+diff --git a/target.make b/target.make
+index 8bdba0e3..ad1c1e23 100644
+--- a/target.make
++++ b/target.make
+@@ -200,17 +200,17 @@ STATIC_LIB_LINK_CMD = \
+ 	$(AR) $(ARFLAGS) $(AROUT)$(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^;\
+ 	$(RANLIB) $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE)
+ AFTER_INSTALL_STATIC_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	$(RANLIB) $(LIB_LINK_VERSION_FILE))
+ SHARED_LIB_LINK_CMD =
+ SHARED_CFLAGS = -pthread 
+ SHARED_LIBEXT =
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	 $(RM_LN_S) $(LIB_LINK_FILE); \
+ 	 $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ AFTER_INSTALL_SHARED_LIB_CHOWN = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	chown $(CHOWN_TO) $(LIB_LINK_FILE))
+ HAVE_BUNDLES = no
+ BUNDLE_LINK_CMD = $(BUNDLE_LD) $(BUNDLE_LDFLAGS) $(ALL_LDFLAGS) \
+@@ -303,7 +303,7 @@ SHARED_LIB_LINK_CMD     = \
+ 		$(DYLIB_DEF_FRAMEWORKS)			\
+ 		$^ $(INTERNAL_LIBRARIES_DEPEND_UPON) $(LIBRARIES_FOUNDATION_DEPEND_UPON) \
+ 		$(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -330,7 +330,7 @@ SHARED_LIB_LINK_CMD     = \
+ 		$(ALL_LDFLAGS) -o $@					\
+ 		$(INTERNAL_LIBRARIES_DEPEND_UPON) $(LIBRARIES_FOUNDATION_DEPEND_UPON) \
+ 		$^ $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -346,7 +346,7 @@ BUNDLE_LDFLAGS  += -bundle -undefined error $(ARCH_FLAGS)
+ endif # CC_TYPE
+ 
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+          $(RM_LN_S) $(LIB_LINK_FILE); \
+          if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -362,7 +362,7 @@ STATIC_LIB_LINK_CMD	= \
+ 	$(STATIC_LD_POSTFLAGS)
+ 
+ AFTER_INSTALL_STATIC_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	$(RANLIB) $(LIB_LINK_VERSION_FILE))
+ 
+ SHARED_CFLAGS   += -fno-common
+@@ -405,7 +405,7 @@ SHARED_LIB_LINK_CMD     = \
+ 		-framework System \
+ 		$(INTERNAL_LIBRARIES_DEPEND_UPON) $(LIBRARIES_FOUNDATION_DEPEND_UPON) \
+ 		-lobjc -lgcc $^ $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); $(RM_LN_S) $(LIB_LINK_FILE); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; $(RM_LN_S) $(LIB_LINK_FILE); \
+           $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ else
+ SHARED_LIB_LINK_CMD     = \
+@@ -417,7 +417,7 @@ SHARED_LIB_LINK_CMD     = \
+ 		$(INTERNAL_LIBRARIES_DEPEND_UPON) \
+ 		$(LIBRARIES_FOUNDATION_DEPEND_UPON) $^ \
+ 		$(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); $(RM_LN_S) $(LIB_LINK_FILE); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; $(RM_LN_S) $(LIB_LINK_FILE); \
+           $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ endif
+ 
+@@ -472,7 +472,7 @@ SHARED_LIB_LINK_CMD     = \
+ 		 $(ARCH_FLAGS) $(ALL_LDFLAGS) -o $@ -framework System \
+ 		$(INTERNAL_LIBRARIES_DEPEND_UPON) -lobjc -lgcc -undefined warning $^ \
+ 		$(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); $(RM_LN_S) $(LIB_LINK_FILE); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; $(RM_LN_S) $(LIB_LINK_FILE); \
+           $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ else
+ SHARED_LIB_LINK_CMD     = \
+@@ -481,7 +481,7 @@ SHARED_LIB_LINK_CMD     = \
+ 		-framework System \
+ 		$(INTERNAL_LIBRARIES_DEPEND_UPON) $^ \
+ 		$(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); $(RM_LN_S) $(LIB_LINK_FILE); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; $(RM_LN_S) $(LIB_LINK_FILE); \
+           $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ endif
+ 
+@@ -531,7 +531,7 @@ SHARED_LIB_LINK_CMD     = \
+            $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
+ 	   $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+ 	   $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -540,7 +540,7 @@ SHARED_LIB_LINK_CMD     = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -549,7 +549,7 @@ AFTER_INSTALL_SHARED_LIB_CMD = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CHOWN = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	chown $(CHOWN_TO) $(LIB_LINK_SONAME_FILE); \
+ 	chown $(CHOWN_TO) $(LIB_LINK_FILE))
+ 
+@@ -582,7 +582,7 @@ SHARED_LIB_LINK_CMD = \
+ 	   $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
+ 	   $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+ 	   $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+ 	  $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -590,7 +590,7 @@ SHARED_LIB_LINK_CMD = \
+           fi; \
+ 	  $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE))
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	  $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -599,7 +599,7 @@ AFTER_INSTALL_SHARED_LIB_CMD = \
+ 	  $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CHOWN = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	chown $(CHOWN_TO) $(LIB_LINK_SONAME_FILE); \
+ 	chown $(CHOWN_TO) $(LIB_LINK_FILE))
+ OBJ_MERGE_CMD		= \
+@@ -633,7 +633,7 @@ SHARED_LIB_LINK_CMD = \
+               $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) \
+                  $^ $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+                  $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+ 	  $(RM_LN_S) $(LIB_LINK_FILE); \
+ 	  $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ OBJ_MERGE_CMD		= \
+@@ -666,7 +666,7 @@ SHARED_LIB_LINK_CMD = \
+               $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) \
+                  $^ $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+                  $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+ 	  $(RM_LN_S) $(LIB_LINK_FILE); \
+ 	  $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ OBJ_MERGE_CMD		= \
+@@ -699,7 +699,7 @@ SHARED_LIB_LINK_CMD = \
+ 	   $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
+ 	   $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+ 	   $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+ 	  $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -707,7 +707,7 @@ SHARED_LIB_LINK_CMD = \
+           fi; \
+ 	  $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE))
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	  $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -752,7 +752,7 @@ HAVE_SHARED_LIBS	= yes
+ SHARED_LIB_LINK_CMD = \
+ 	$(LD) -shared -Wl,-soname,$(LIB_LINK_VERSION_FILE) \
+ 	   $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+ 	  $(RM_LN_S) $(LIB_LINK_FILE); \
+ 	  $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ OBJ_MERGE_CMD		= \
+@@ -787,7 +787,7 @@ SHARED_LIB_LINK_CMD     = \
+            -Wl,-rpath,$(LIB_LINK_INSTALL_DIR) \
+ 	   $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+ 	   $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -796,7 +796,7 @@ SHARED_LIB_LINK_CMD     = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -805,7 +805,7 @@ AFTER_INSTALL_SHARED_LIB_CMD = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CHOWN = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	chown $(CHOWN_TO) $(LIB_LINK_SONAME_FILE); \
+ 	chown $(CHOWN_TO) $(LIB_LINK_FILE))
+ 
+@@ -1063,7 +1063,7 @@ SHARED_LIB_LINK_CMD     = \
+ 	   $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
+ 	   $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+ 	   $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -1072,7 +1072,7 @@ SHARED_LIB_LINK_CMD     = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -1081,7 +1081,7 @@ AFTER_INSTALL_SHARED_LIB_CMD = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CHOWN = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	chown $(CHOWN_TO) $(LIB_LINK_SONAME_FILE); \
+ 	chown $(CHOWN_TO) $(LIB_LINK_FILE))
+ 
+@@ -1112,7 +1112,7 @@ SHARED_LIB_LINK_CMD     = \
+         $(LD) $(SHARED_LD_PREFLAGS) -shared $(ALL_LDFLAGS) -o $(LIB_LINK_VERSION_FILE) $^ \
+ 	  $(SHARED_LD_POSTFLAGS);\
+         && (mv $(LIB_LINK_VERSION_FILE) $(LIB_LINK_OBJ_DIR);\
+-        cd $(LIB_LINK_OBJ_DIR); \
++        cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ 
+@@ -1141,7 +1141,7 @@ SHARED_LIB_LINK_CMD     = \
+ 	    -v $(SHARED_CFLAGS) -shared \
+ 	    $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
+ 	    $(SHARED_LD_POSTFLAGS) ;\
+-        && (cd $(LIB_LINK_OBJ_DIR); \
++        && (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           $(LN_S) $(LIB_LINK_VERSION_FILE) $(LIB_LINK_FILE))
+ 
+@@ -1184,7 +1184,7 @@ SHARED_LIB_LINK_CMD     = \
+            $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
+ 	   $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+ 	   $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -1193,7 +1193,7 @@ SHARED_LIB_LINK_CMD     = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -1202,7 +1202,7 @@ AFTER_INSTALL_SHARED_LIB_CMD = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CHOWN = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	chown $(CHOWN_TO) $(LIB_LINK_SONAME_FILE); \
+ 	chown $(CHOWN_TO) $(LIB_LINK_FILE))
+ 
+@@ -1234,7 +1234,7 @@ SHARED_LIB_LINK_CMD     = \
+            $(ALL_LDFLAGS) -o $(LIB_LINK_OBJ_DIR)/$(LIB_LINK_VERSION_FILE) $^ \
+ 	   $(INTERNAL_LIBRARIES_DEPEND_UPON) \
+ 	   $(SHARED_LD_POSTFLAGS) \
+-	&& (cd $(LIB_LINK_OBJ_DIR); \
++	&& (cd $(LIB_LINK_OBJ_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -1243,7 +1243,7 @@ SHARED_LIB_LINK_CMD     = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CMD = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+           $(RM_LN_S) $(LIB_LINK_FILE); \
+           if [ "$(LIB_LINK_SONAME_FILE)" != "$(LIB_LINK_VERSION_FILE)" ]; then\
+             $(RM_LN_S) $(LIB_LINK_SONAME_FILE);\
+@@ -1252,7 +1252,7 @@ AFTER_INSTALL_SHARED_LIB_CMD = \
+           $(LN_S) $(LIB_LINK_SONAME_FILE) $(LIB_LINK_FILE); \
+ 	)
+ AFTER_INSTALL_SHARED_LIB_CHOWN = \
+-	(cd $(LIB_LINK_INSTALL_DIR); \
++	(cd $(LIB_LINK_INSTALL_DIR) || exit 1; \
+ 	chown $(CHOWN_TO) $(LIB_LINK_SONAME_FILE); \
+ 	chown $(CHOWN_TO) $(LIB_LINK_FILE))
+ 
