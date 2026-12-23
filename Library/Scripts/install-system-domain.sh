@@ -152,7 +152,7 @@ build_gershwin_system() {
 install_gershwin_system() {
   export GNUSTEP_INSTALLATION_DOMAIN="SYSTEM"
   cd "$REPOS_DIR/gershwin-system"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
 }
 
 build_gershwin_assets() {
@@ -226,7 +226,7 @@ build_libdispatch() {
 install_libdispatch() {
   export GNUSTEP_INSTALLATION_DOMAIN="SYSTEM"
   cd "$REPOS_DIR/swift-corelibs-libdispatch/Build"
-  "$MAKE_CMD" install || exit 1
+  "$MAKE_CMD" -j"$CPUS" install || exit 1
 }
 
 build_toolsmake() {
@@ -274,7 +274,7 @@ build_toolsmake() {
 install_toolsmake() {
   export GNUSTEP_INSTALLATION_DOMAIN="SYSTEM"
   cd "$REPOS_DIR/tools-make"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
 }
 
 build_libobjc2() {
@@ -319,7 +319,7 @@ install_libobjc2() {
   fi
   ensure_gnustep_env
   cd "$REPOS_DIR/libobjc2/Build"
-  "$MAKE_CMD" install || exit 1
+  "$MAKE_CMD" -j"$CPUS" install || exit 1
 }
 
 # On Windows there is no libdispatch, so libobjc2 keeps its embedded blocks
@@ -399,7 +399,7 @@ build_libsbase() {
 install_libsbase() {
   ensure_gnustep_env
   cd "$REPOS_DIR/libs-base"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
   if [ "$WINDOWS" -eq 1 ]; then
     write_windows_runtime_config
@@ -492,7 +492,7 @@ build_libscorebase() {
       LDFLAGS="-L/System/Library/Libraries"
   fi
   $MAKE_CMD CPPFLAGS= -j"$CPUS" || exit 1
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -534,7 +534,7 @@ build_libsgui() {
 install_libsgui() {
   ensure_gnustep_env
   cd "$REPOS_DIR/libs-gui"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -563,13 +563,13 @@ install_libsback() {
   cd "$REPOS_DIR/libs-back"
   export fonts=no
   if [ "$WINDOWS" -eq 1 ]; then
-    $MAKE_CMD install OBJCFLAGS="$WIN_OBJCFLAGS"
+    $MAKE_CMD -j"$CPUS" install OBJCFLAGS="$WIN_OBJCFLAGS"
     $MAKE_CMD clean
     # The plistupdate hook is skipped on Windows: the rule it injects is
     # guarded with "command -v plistupdate || true", so nothing later misses it.
     return
   fi
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 
   # Hook into tools-make to inject build time and git hash into
@@ -579,7 +579,7 @@ install_libsback() {
   # rather than exposed as a separate build-repo/install-repo target.
   cd "$REPOS_DIR/gershwin-components/plistupdate"
   $MAKE_CMD CPPFLAGS="-DGNUSTEP_INSTALL_TYPE=SYSTEM" -j"$CPUS" || exit 1
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   sh -e ./setup-integration.sh
   $MAKE_CMD clean
 }
@@ -598,7 +598,7 @@ build_libsav() {
 install_libsav() {
   ensure_gnustep_env
   cd "$REPOS_DIR/libs-av"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -614,7 +614,7 @@ build_winuxtheme() {
 install_winuxtheme() {
   ensure_gnustep_env
   cd "$REPOS_DIR/plugins-themes-WinUXTheme"
-  $MAKE_CMD install OBJCFLAGS="$WIN_OBJCFLAGS"
+  $MAKE_CMD -j"$CPUS" install OBJCFLAGS="$WIN_OBJCFLAGS"
   $MAKE_CMD clean
 }
 
@@ -655,7 +655,7 @@ build_libminibus() {
 install_libminibus() {
   ensure_gnustep_env
   cd "$REPOS_DIR/gershwin-components/libminibus"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -687,7 +687,7 @@ build_workspace() {
 install_workspace() {
   ensure_gnustep_env
   cd "$REPOS_DIR/gershwin-workspace"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -700,7 +700,7 @@ build_systempreferences() {
 install_systempreferences() {
   ensure_gnustep_env
   cd "$REPOS_DIR/gershwin-systempreferences"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -713,7 +713,7 @@ build_eau_theme() {
 install_eau_theme() {
   ensure_gnustep_env
   cd "$REPOS_DIR/gershwin-eau-theme"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -733,7 +733,7 @@ build_terminal() {
 install_terminal() {
   ensure_gnustep_env
   cd "$REPOS_DIR/gershwin-terminal"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -746,7 +746,7 @@ build_textedit() {
 install_textedit() {
   ensure_gnustep_env
   cd "$REPOS_DIR/gershwin-textedit"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -759,7 +759,7 @@ build_windowmanager() {
 install_windowmanager() {
   ensure_gnustep_env
   cd "$REPOS_DIR/gershwin-windowmanager/"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -775,7 +775,7 @@ install_components() {
   ensure_gnustep_env
   install_libminibus
   cd "$REPOS_DIR/gershwin-components/"
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
 
@@ -787,11 +787,11 @@ build_driveui() {
   # desktop is started for "make test".
   cd "$WORKDIR/DriveUI"
   $MAKE_CMD -j"$CPUS" || exit 1
-  $MAKE_CMD install
+  $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
-  ( cd drive_ui && $MAKE_CMD -j"$CPUS" && $MAKE_CMD install && $MAKE_CMD clean ) || exit 1
-  ( cd uitest && $MAKE_CMD -j"$CPUS" && $MAKE_CMD install && $MAKE_CMD clean ) || exit 1
-  ( cd uitest/Tests && $MAKE_CMD -j"$CPUS" && $MAKE_CMD install && $MAKE_CMD clean ) || exit 1
+  ( cd drive_ui && $MAKE_CMD -j"$CPUS" && $MAKE_CMD -j"$CPUS" install && $MAKE_CMD clean ) || exit 1
+  ( cd uitest && $MAKE_CMD -j"$CPUS" && $MAKE_CMD -j"$CPUS" install && $MAKE_CMD clean ) || exit 1
+  ( cd uitest/Tests && $MAKE_CMD -j"$CPUS" && $MAKE_CMD -j"$CPUS" install && $MAKE_CMD clean ) || exit 1
 }
 
 # UI-test scripts can launch helper apps by name ("launch application X"),
