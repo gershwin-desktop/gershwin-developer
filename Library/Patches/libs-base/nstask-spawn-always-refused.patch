@@ -1,0 +1,368 @@
+diff --git a/Source/NSTask.m b/Source/NSTask.m
+--- a/Source/NSTask.m
++++ b/Source/NSTask.m
+@@ -86,9 +86,11 @@
+ #include <sys/param.h>
+ #endif
+ 
+-#if defined(__linux__) && !defined(_WIN32) && defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))
+-/* posix_spawn is available on Linux, and we need glibc > 2.28 for:
++#if defined(__linux__) && !defined(_WIN32) && defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34))
++/* posix_spawn is available on Linux, and we need glibc > 2.33 for:
++ * - POSIX_SPAWN_SETSID which was added in glibc 2.26
+  * - posix_spawn_file_actions_addchdir_np() which was added in glibc 2.29
++ * - posix_spawn_file_actions_addclosefrom_np() which was added in glibc 2.34
+  */
+ #include <spawn.h>
+ #define USE_POSIX_SPAWN 1
+@@ -1675,77 +1677,55 @@
+   edesc = [hdl fileDescriptor];
+ 
+ #if defined(USE_POSIX_SPAWN)
+-  /* On Linux with glibc > 2.28, use posix_spawn instead of fork() as fork()
++  /* On Linux with glibc > 2.33, use posix_spawn instead of fork() as fork()
+    * is inherently unstable in a multithreaded environment. posix_spawn provides
+    * a safer alternative that doesn't duplicate the entire process memory space.
+-   * 
+-   * Note: We require glibc > 2.28 because we need:
+-   * - posix_spawn_file_actions_addchdir_np() (added in glibc 2.29)
+    */
+   {
+     posix_spawn_file_actions_t	file_actions;
+     posix_spawnattr_t		attr;
+-    short			flags;
+     sigset_t 			default_signals;
+     int 			spawn_result;
+ 
+-    /* Initialize spawn attributes and file actions */
+     if (posix_spawn_file_actions_init(&file_actions) != 0)
+       {
+-        if (error)
+-          {
+-            *error = [NSError _last];
+-          }
+-        return NO;
++        goto use_fork_implementation;
+       }
+-
+-    if (posix_spawnattr_init(&attr) != 0)
++    spawn_result = posix_spawnattr_init(&attr);
++    if (spawn_result != 0)
+       {
+         posix_spawn_file_actions_destroy(&file_actions);
+-        if (error)
+-          {
+-            *error = [NSError _last];
+-          }
+-        return NO;
++        goto use_fork_implementation;
+       }
+ 
+-    /* Set flags to create a new process group and reset signals.
+-     * POSIX_SPAWN_SETSID detaches from controlling terminal (like setsid()).
+-     * It's reliably supported in glibc 2.26+ (2017).
++    /* Make the task a session leader in its own process group and with no
++     * controlling terminal, and give it the default signal setup.
++     * POSIX_SPAWN_SETPGROUP must not be used as well:  a session leader
++     * already leads its process group, and is not permitted to change it,
++     * so that posix_spawn() would always fail with EPERM.
+      */
+-    flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF;
+-#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))
+-    flags |= POSIX_SPAWN_SETSID;
+-#endif
+-    posix_spawnattr_setflags(&attr, flags);
+-    posix_spawnattr_setpgroup(&attr, 0);  /* 0 = new process group */
+-
+-    /* Reset all signals to default */
++    posix_spawnattr_setflags(&attr,
++      POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGDEF);
+     sigfillset(&default_signals);
+     posix_spawnattr_setsigdefault(&attr, &default_signals);
+ 
+     if (_usePseudoTerminal == YES)
+       {
+-        int s;
+-        s = pty_slave(slave_name);
+-        if (s < 0)
++        /* Open the slave in the child, where it becomes the controlling
++         * terminal of the new session.  If we opened it here, we would
++         * also keep it open and never see the end of the task's output.
++         */
++        spawn_result = posix_spawn_file_actions_addopen(&file_actions,
++          0, slave_name, O_RDWR, 0);
++        if (0 == spawn_result)
+           {
+-            posix_spawn_file_actions_destroy(&file_actions);
+-            posix_spawnattr_destroy(&attr);
+-            if (error)
+-              {
+-                *error = [NSError _last];
+-              }
+-            return NO;
++            spawn_result
++              = posix_spawn_file_actions_adddup2(&file_actions, 0, 1);
+           }
+-
+-        /* Set up stdin, stdout and stderr using file actions */
+-        posix_spawn_file_actions_adddup2(&file_actions, s, 0);
+-        posix_spawn_file_actions_adddup2(&file_actions, s, 1);
+-        posix_spawn_file_actions_adddup2(&file_actions, s, 2);
+-        if (s != 0 && s != 1 && s != 2)
++        if (0 == spawn_result)
+           {
+-            posix_spawn_file_actions_addclose(&file_actions, s);
++            spawn_result
++              = posix_spawn_file_actions_adddup2(&file_actions, 0, 2);
+           }
+       }
+     else
+@@ -1753,83 +1733,67 @@
+         /* Set up stdin, stdout and stderr by duplicating descriptors */
+         if (idesc != 0)
+           {
+-            posix_spawn_file_actions_adddup2(&file_actions, idesc, 0);
++            spawn_result
++              = posix_spawn_file_actions_adddup2(&file_actions, idesc, 0);
+           }
+-        if (odesc != 1)
++        if (0 == spawn_result && odesc != 1)
+           {
+-            posix_spawn_file_actions_adddup2(&file_actions, odesc, 1);
++            spawn_result
++              = posix_spawn_file_actions_adddup2(&file_actions, odesc, 1);
+           }
+-        if (edesc != 2)
++        if (0 == spawn_result && edesc != 2)
+           {
+-            posix_spawn_file_actions_adddup2(&file_actions, edesc, 2);
++            spawn_result
++              = posix_spawn_file_actions_adddup2(&file_actions, edesc, 2);
+           }
+       }
+ 
+-    /* Close file descriptors we don't need in the child */
+-    for (i = 3; i < NOFILE && i < 256; i++)
+-      {
+-        posix_spawn_file_actions_addclose(&file_actions, i);
+-      }
+-
+-    /* Change working directory for the spawned process.
+-     * This uses a GNU extension available in glibc 2.29+ (2019).
+-     * If building on an older system, this will require updating glibc
+-     * or falling back to fork() implementation.
+-     */
+-    if (posix_spawn_file_actions_addchdir_np(&file_actions, path) != 0)
++    /* Close any extra descriptors in the child */
++    if (0 == spawn_result)
+       {
+-        posix_spawn_file_actions_destroy(&file_actions);
+-        posix_spawnattr_destroy(&attr);
+-        if (error)
+-          {
+-            *error = [NSError _last];
+-          }
+-        return NO;
++        spawn_result
++          = posix_spawn_file_actions_addclosefrom_np(&file_actions, 3);
+       }
+ 
+-    /* Spawn the process, keeping the lock until it is in activeTasks (see
+-     * GSPrivateCheckTasks()).
+-     */
+-    [tasksLock lock];
+-    spawn_result = posix_spawn(&pid, executable, &file_actions, &attr,
+-                               (char* const*)args, (char* const*)envl);
+-    if (spawn_result != 0)
++    /* Change working directory for the spawned process */
++    if (0 == spawn_result)
+       {
+-        [tasksLock unlock];
++        spawn_result
++          = posix_spawn_file_actions_addchdir_np(&file_actions, path);
+       }
+ 
+-#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))
+-    /* If POSIX_SPAWN_SETSID failed (e.g., in containers), fall back to fork()
+-     * which can use TIOCNOTTY ioctl to detach from the controlling terminal.
+-     * This provides compatibility with the original behavior.
+-     */
+-    if (spawn_result == EINVAL || spawn_result == EPERM)
++    if (0 == spawn_result)
+       {
+-        /* Clean up and fall through to fork() implementation */
+-        posix_spawn_file_actions_destroy(&file_actions);
+-        posix_spawnattr_destroy(&attr);
+-        goto use_fork_implementation;
++        /* Spawn the process, keeping the lock until it is in activeTasks
++         * (see GSPrivateCheckTasks()).
++         */
++        [tasksLock lock];
++        spawn_result = posix_spawn(&pid, executable, &file_actions, &attr,
++          (char* const*)args, (char* const*)envl);
++        if (spawn_result != 0)
++          {
++            [tasksLock unlock];
++          }
+       }
+-#endif
+ 
+     /* Clean up spawn structures */
+     posix_spawn_file_actions_destroy(&file_actions);
+     posix_spawnattr_destroy(&attr);
+ 
++    /* Nothing was executed if there was an error, so we can use fork().
++     * That way a task which can not be executed (eg. a script which does
++     * not name its interpreter) ends in the same way on every system.
++     */
+     if (spawn_result != 0)
+       {
+-        if (error)
+-          {
+-            *error = [NSError _last];
+-          }
+-        return NO;
++        goto use_fork_implementation;
+       }
+   }
+   
+   goto skip_fork_implementation;
+-#endif /* USE_POSIX_SPAWN */
+ 
+ use_fork_implementation:
++#endif /* USE_POSIX_SPAWN */
+   /* NB. we use fork() rather than vfork() because the bahavior of vfork()
+    * is undefined when we assign to variables or make system calls (as we
+    * do below) other than a very limited set.
+diff --git a/Tests/base/NSTask/posix_spawn_session.m b/Tests/base/NSTask/posix_spawn_session.m
+new file mode 100644
+--- /dev/null
++++ b/Tests/base/NSTask/posix_spawn_session.m
+@@ -0,0 +1,127 @@
++#import <Foundation/Foundation.h>
++#import "ObjectTesting.h"
++
++#if	!defined(_WIN32)
++#include <errno.h>
++#include <fcntl.h>
++#include <pthread.h>
++#include <unistd.h>
++
++/* posix_spawn() does not run the handlers set by pthread_atfork(), so they
++ * tell us which way a task was started.
++ */
++static int	forks = 0;
++static void
++forking(void)
++{
++  forks++;
++}
++
++/* Runs a shell script and returns what it wrote, with any white space at
++ * either end removed.
++ */
++static NSString*
++output(NSString *script)
++{
++  NSTask	*task = [[NSTask new] autorelease];
++  NSPipe	*pipe = [NSPipe pipe];
++  NSData	*data;
++  NSString	*s;
++
++  [task setLaunchPath: @"/bin/sh"];
++  [task setArguments: [NSArray arrayWithObjects: @"-c", script, nil]];
++  [task setStandardOutput: pipe];
++  [task launch];
++  data = [[pipe fileHandleForReading] readDataToEndOfFile];
++  [task waitUntilExit];
++  s = [[[NSString alloc] initWithData: data
++			     encoding: NSUTF8StringEncoding] autorelease];
++  return [s stringByTrimmingSpaces];
++}
++
++/* Runs a shell script on a pseudo terminal, and returns what it wrote or
++ * nil if the end of the output was not seen.
++ */
++static NSString*
++terminalOutput(NSString *script)
++{
++  NSTask		*task = [[NSTask new] autorelease];
++  NSMutableData		*data = [NSMutableData data];
++  NSDate		*limit = [NSDate dateWithTimeIntervalSinceNow: 5.0];
++  BOOL			ended = NO;
++  int			desc;
++
++  [task setLaunchPath: @"/bin/sh"];
++  [task setArguments: [NSArray arrayWithObjects: @"-c", script, nil]];
++  if (NO == [task usePseudoTerminal])
++    {
++      return nil;
++    }
++  desc = [[task standardOutput] fileDescriptor];
++  [task launch];
++  fcntl(desc, F_SETFL, fcntl(desc, F_GETFL) | O_NONBLOCK);
++  while (NO == ended && [limit timeIntervalSinceNow] > 0.0)
++    {
++      char	buf[256];
++      ssize_t	got = read(desc, buf, sizeof(buf));
++
++      if (got > 0)
++	{
++	  [data appendBytes: buf length: got];
++	}
++      else if (0 == got || (EAGAIN != errno && EINTR != errno))
++	{
++	  ended = YES;		/* End of file, or EIO on Linux.  */
++	}
++      else
++	{
++	  [NSThread sleepForTimeInterval: 0.02];
++	}
++    }
++  [task waitUntilExit];
++  if (NO == ended)
++    {
++      return nil;
++    }
++  return [[[[NSString alloc] initWithData: data
++    encoding: NSUTF8StringEncoding] autorelease] stringByTrimmingSpaces];
++}
++#endif
++
++int
++main()
++{
++  NSAutoreleasePool	*arp = [NSAutoreleasePool new];
++
++#if	!defined(_WIN32)
++  NSString	*s;
++  int		high;
++
++  pthread_atfork(forking, 0, 0);
++  s = output(@"echo hello");
++  PASS_EQUAL(s, @"hello", "a task runs")
++#if	defined(__GLIBC__)
++#if	(__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34))
++  PASS(0 == forks, "a task is started without fork()")
++#endif
++#endif
++
++  /* A descriptor above the first few hundred must not reach the task.
++   */
++  high = fcntl(1, F_DUPFD, 300);
++  if (high >= 300)
++    {
++      s = output([NSString stringWithFormat:
++	@"if test -e /dev/fd/%d; then echo open; else echo closed; fi", high]);
++      PASS_EQUAL(s, @"closed", "a high descriptor is closed in the task")
++      close(high);
++    }
++
++  s = terminalOutput(@"echo hello");
++  PASS_EQUAL(s, @"hello", "the output of a task on a terminal ends")
++  s = terminalOutput(@"echo hello >/dev/tty");
++  PASS_EQUAL(s, @"hello", "the terminal is the controlling one of the task")
++#endif
++  [arp release];
++  return 0;
++}
