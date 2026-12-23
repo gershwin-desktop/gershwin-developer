@@ -1,0 +1,248 @@
+diff --git a/Source/NSTask.m b/Source/NSTask.m
+index cfec777..5f28f34 100644
+--- a/Source/NSTask.m
++++ b/Source/NSTask.m
+@@ -1540,30 +1540,31 @@ GSPrivateCheckTasks()
+ 
+       do
+ 	{
+-	  NSTask	*t;
++	  NSTask	*t = nil;
+ 
++	  /* The lock is held while a task is launched and recorded, so any
++	   * child we collect here has already been added to activeTasks.
++	   * Otherwise we could collect a child which another thread has just
++	   * launched, find no task for it, and lose its exit status (leaving
++	   * the other thread in -waitUntilExit for ever).
++	   */
++	  [tasksLock lock];
+ 	  errno = 0;
+ 	  result = waitpid(-1, &status, WNOHANG);
+-	  if (result < 0)
++	  if (result > 0)
+ 	    {
+-#if	defined(WAITDEBUG)
+-	      [tasksLock lock];
+ 	      t = (NSTask*)NSMapGet(activeTasks, (void*)(intptr_t)result);
+ 	      IF_NO_ARC([[t retain] autorelease];)
+-	      [tasksLock unlock];
+-	      if (t != nil)
+-		{
+-	          NSLog(@"waitpid result %d, error %@",
+-		    result, [NSError _last]);
+-		}
+-#endif
+ 	    }
+-	  else if (result > 0)
++#if	defined(WAITDEBUG)
++	  else if (result < 0)
++	    {
++	      NSLog(@"waitpid result %d, error %@", result, [NSError _last]);
++	    }
++#endif
++	  [tasksLock unlock];
++	  if (result > 0)
+ 	    {
+-	      [tasksLock lock];
+-	      t = (NSTask*)NSMapGet(activeTasks, (void*)(intptr_t)result);
+-	      IF_NO_ARC([[t retain] autorelease];)
+-	      [tasksLock unlock];
+ 	      if (t != nil)
+ 		{
+ 		  if (WIFEXITED(status))
+@@ -1819,9 +1820,16 @@ GSPrivateCheckTasks()
+         return NO;
+       }
+ 
+-    /* Spawn the process */
++    /* Spawn the process, keeping the lock until it is in activeTasks (see
++     * GSPrivateCheckTasks()).
++     */
++    [tasksLock lock];
+     spawn_result = posix_spawn(&pid, executable, &file_actions, &attr,
+                                (char* const*)args, (char* const*)envl);
++    if (spawn_result != 0)
++      {
++        [tasksLock unlock];
++      }
+ 
+ #if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))
+     /* If POSIX_SPAWN_SETSID failed (e.g., in containers), fall back to fork()
+@@ -1863,6 +1871,10 @@ use_fork_implementation:
+    * assume the standard POSIX behavior.
+    */
+   {
++  /* Keep the lock until the child is in activeTasks (see
++   * GSPrivateCheckTasks()).  The child never uses the lock.
++   */
++  [tasksLock lock];
+   pid = fork();
+   if (pid < 0)
+     {
+@@ -1870,6 +1882,7 @@ use_fork_implementation:
+ 	{
+ 	  *error = [NSError _last];
+ 	}
++      [tasksLock unlock];
+       return NO;
+     }
+   if (pid == 0)
+@@ -1997,7 +2010,8 @@ skip_fork_implementation:
+       _hasLaunched = YES;
+       ASSIGN(_launchPath, lpath);	// Actual path used.
+ 
+-      [tasksLock lock];
++      /* The lock was taken before the child was started.
++       */
+       NSMapInsert(activeTasks, (void*)(intptr_t)_taskId, (void*)self);
+       [tasksLock unlock];
+ 
+diff --git a/Tests/base/NSTask/waitInThreads.m b/Tests/base/NSTask/waitInThreads.m
+new file mode 100644
+index 0000000..3df4ed3
+--- /dev/null
++++ b/Tests/base/NSTask/waitInThreads.m
+@@ -0,0 +1,143 @@
++#import <Foundation/Foundation.h>
++#import "ObjectTesting.h"
++
++/* Each thread launches short lived tasks and waits for each of them.  A task
++ * whose process ends before -launch has recorded it must not lose its exit
++ * status to another thread which is collecting ended processes, since
++ * -waitUntilExit would then never return.
++ */
++#define	THREADS		6
++#define	TASKS		400
++#define	STUCK		20.0
++
++@interface	Waiter : NSObject
++{
++  NSLock	*lock;
++  NSString	*path;
++  unsigned	finished;
++  unsigned	succeeded;
++}
++- (id) initWithPath: (NSString*)aPath;
++- (unsigned) finished;
++- (void) run: (id)ignored;
++- (unsigned) succeeded;
++@end
++
++@implementation	Waiter
++
++- (id) initWithPath: (NSString*)aPath
++{
++  if (nil != (self = [super init]))
++    {
++      lock = [NSLock new];
++      path = [aPath copy];
++    }
++  return self;
++}
++
++- (unsigned) finished
++{
++  unsigned	result;
++
++  [lock lock];
++  result = finished;
++  [lock unlock];
++  return result;
++}
++
++- (void) run: (id)ignored
++{
++  int	i;
++
++  for (i = 0; i < TASKS; i++)
++    {
++      NSAutoreleasePool	*pool = [NSAutoreleasePool new];
++      NSTask		*task = [[NSTask new] autorelease];
++      NSPipe		*pipe = [NSPipe pipe];
++      BOOL		ok;
++
++      [task setLaunchPath: path];
++      [task setArguments: [NSArray array]];
++      [task setStandardOutput: pipe];
++      [task launch];
++      [[pipe fileHandleForReading] readDataToEndOfFile];
++      [task waitUntilExit];
++      ok = ([task terminationStatus] == 0) ? YES : NO;
++
++      [lock lock];
++      finished++;
++      if (YES == ok)
++	{
++	  succeeded++;
++	}
++      [lock unlock];
++      [pool release];
++    }
++}
++
++- (unsigned) succeeded
++{
++  unsigned	result;
++
++  [lock lock];
++  result = succeeded;
++  [lock unlock];
++  return result;
++}
++
++@end
++
++int
++main()
++{
++  NSAutoreleasePool	*arp = [NSAutoreleasePool new];
++  NSString		*path;
++  Waiter		*waiter;
++  NSDate		*progress;
++  unsigned		last = 0;
++  unsigned		done = 0;
++  unsigned		good;
++  int			i;
++
++#if defined(_WIN32)
++  path = @"testsimple.exe";
++#else
++  path = @"testsimple";
++#endif
++  path = [[[[[NSFileManager defaultManager] currentDirectoryPath]
++    stringByAppendingPathComponent: @"Helpers"]
++    stringByAppendingPathComponent: @"obj"]
++    stringByAppendingPathComponent: path];
++
++  waiter = [[Waiter alloc] initWithPath: path];
++  for (i = 0; i < THREADS; i++)
++    {
++      [NSThread detachNewThreadSelector: @selector(run:)
++			       toTarget: waiter
++			     withObject: nil];
++    }
++
++  /* Give up only when no thread gets anywhere, however slow the system is.
++   */
++  progress = [NSDate date];
++  while (done < THREADS * TASKS && [progress timeIntervalSinceNow] > -STUCK)
++    {
++      [NSThread sleepForTimeInterval: 0.1];
++      done = [waiter finished];
++      if (done != last)
++	{
++	  last = done;
++	  progress = [NSDate date];
++	}
++    }
++  good = [waiter succeeded];
++
++  PASS(THREADS * TASKS == done,
++    "-waitUntilExit returns in every thread (%u of %d tasks)",
++    done, THREADS * TASKS);
++  PASS(good == done,
++    "every task which ended has its exit status (%u of %u)", good, done);
++
++  [arp release];
++  return 0;
++}
