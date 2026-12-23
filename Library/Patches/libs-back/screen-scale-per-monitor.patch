@@ -1,6 +1,6 @@
 diff --git a/Headers/x11/XGCursorScale.h b/Headers/x11/XGCursorScale.h
 new file mode 100644
-index 000000000..f6e0eac06
+index 0000000..f6e0eac
 --- /dev/null
 +++ b/Headers/x11/XGCursorScale.h
 @@ -0,0 +1,38 @@
@@ -43,7 +43,7 @@ index 000000000..f6e0eac06
 +
 +#endif
 diff --git a/Headers/x11/XGServerWindow.h b/Headers/x11/XGServerWindow.h
-index adca517e2..01877a413 100644
+index adca517..01877a4 100644
 --- a/Headers/x11/XGServerWindow.h
 +++ b/Headers/x11/XGServerWindow.h
 @@ -124,6 +124,13 @@ typedef struct _gswindow_device_t {
@@ -71,7 +71,7 @@ index adca517e2..01877a413 100644
  - (int) _wm_state: (Window) win;
  - (BOOL) _ewmh_isHidden: (Window) win;
 diff --git a/Source/x11/GNUmakefile b/Source/x11/GNUmakefile
-index 51b8ae151..d8fc24bb8 100644
+index 51b8ae1..d8fc24b 100644
 --- a/Source/x11/GNUmakefile
 +++ b/Source/x11/GNUmakefile
 @@ -35,11 +35,13 @@ SUBPROJECT_NAME=x11
@@ -89,7 +89,7 @@ index 51b8ae151..d8fc24bb8 100644
  scale.c \
  xdnd.c \
 diff --git a/Source/x11/XGServer.m b/Source/x11/XGServer.m
-index a560d63ee..dda465bb4 100644
+index a560d63..dda465b 100644
 --- a/Source/x11/XGServer.m
 +++ b/Source/x11/XGServer.m
 @@ -519,7 +519,8 @@ static NSString	*startupID = nil;
@@ -103,7 +103,7 @@ index a560d63ee..dda465bb4 100644
    return self;
  }
 diff --git a/Source/x11/XGServerEvent.m b/Source/x11/XGServerEvent.m
-index b72ed792e..43816aeb4 100644
+index 26e887c..664986b 100644
 --- a/Source/x11/XGServerEvent.m
 +++ b/Source/x11/XGServerEvent.m
 @@ -108,6 +108,21 @@ void __objc_xgcontextevent_linking (void)
@@ -194,7 +194,7 @@ index b72ed792e..43816aeb4 100644
            state = xEvent.xmotion.state;
            if (state & generic.lMouseMask)
              {
-@@ -1596,6 +1656,42 @@ posixFileDescriptor: (NSPosixFileDescriptor*)fileDescriptor
+@@ -1596,6 +1656,65 @@ posixFileDescriptor: (NSPosixFileDescriptor*)fileDescriptor
          NSDebugLLog(@"NSEvent", @"%lu PropertyNotify - '%s'\n",
                      xEvent.xproperty.window,
                      XGetAtomName(dpy, xEvent.xproperty.atom));
@@ -209,14 +209,22 @@ index b72ed792e..43816aeb4 100644
 +	    if (device != NULL)
 +	      {
 +		NSRect osframe;
++		NSWindow *window;
++		NSRect held;
 +
 +		device->extents_cached = NO;
 +		osframe = [self _XFrameToOSFrame: device->xframe for: device];
-+		if (!NSEqualRects(osframe, device->osframe))
++		device->osframe = osframe;
++		window = [NSApp windowWithWindowNumber: device->number];
++		held = (window != nil) ? [window frame] : osframe;
++		/* A resize makes the gui draw the whole window again, so it is
++		   only sent when the size the gui holds is another one: the
++		   extents a window manager sets right after mapping a window
++		   often leave its size as it was. */
++		if (!NSEqualSizes(osframe.size, held.size))
 +		  {
 +		    NSEvent *r;
 +
-+		    device->osframe = osframe;
 +		    r = [NSEvent otherEventWithType: NSAppKitDefined
 +					   location: osframe.origin
 +				      modifierFlags: 0
@@ -230,14 +238,29 @@ index b72ed792e..43816aeb4 100644
 +		       it reached the window after the resizes of later
 +		       ConfigureNotify events, which are sent directly, and put
 +		       back a size the window no longer had. */
-+		    [[NSApp windowWithWindowNumber: device->number] sendEvent: r];
++		    [window sendEvent: r];
++		  }
++		else if (!NSEqualPoints(osframe.origin, held.origin))
++		  {
++		    NSEvent *m;
++
++		    m = [NSEvent otherEventWithType: NSAppKitDefined
++					   location: osframe.origin
++				      modifierFlags: 0
++					  timestamp: xEvent.xproperty.time / 1000
++				       windowNumber: device->number
++					    context: gcontext
++					    subtype: GSAppKitWindowMoved
++					      data1: osframe.origin.x
++					      data2: osframe.origin.y];
++		    [window sendEvent: m];
 +		  }
 +	      }
 +	  }
  	if (xEvent.xproperty.atom == generic.WM_STATE_ATOM)
  	  {
  	    if (cWin == 0 || xEvent.xproperty.window != cWin->ident)
-@@ -1911,6 +2007,20 @@ posixFileDescriptor: (NSPosixFileDescriptor*)fileDescriptor
+@@ -1938,6 +2057,20 @@ posixFileDescriptor: (NSPosixFileDescriptor*)fileDescriptor
            }
  #endif
  #ifdef HAVE_XRANDR
@@ -258,8 +281,38 @@ index b72ed792e..43816aeb4 100644
          int randr_event_type = randrEventBase + RRScreenChangeNotify;
          if (xEvent.type == randr_event_type
              && (xEvent.xconfigure.window == RootWindow(dpy, defScreen)))
+diff --git a/Source/x11/XGServerEvent.m.orig b/Source/x11/XGServerEvent.m.orig
+index b03598a..26e887c 100644
+--- a/Source/x11/XGServerEvent.m.orig
++++ b/Source/x11/XGServerEvent.m.orig
+@@ -1942,11 +1942,22 @@ posixFileDescriptor: (NSPosixFileDescriptor*)fileDescriptor
+         if (xEvent.type == randr_event_type
+             && (xEvent.xconfigure.window == RootWindow(dpy, defScreen)))
+           {
+-            // Check if other RandR events are waiting in the queue.
++            /* Check if other RandR events are waiting in the queue and
++             * collapse the burst onto the newest one: an output switched
++             * off at the old size is followed by the screen shrinking, and
++             * Xlib's idea of the screen size (DisplayWidth/DisplayHeight)
++             * must come from the last event, not the first.
++             */
+             XSync(dpy, 0);
+-            while (XCheckTypedEvent(dpy, randr_event_type, &xEvent)) {;}
+-                    
++            while (XCheckTypedEvent(dpy, randr_event_type, &xEvent))
++              {
++                *event = xEvent;
++              }
++
+             XRRUpdateConfiguration(event);
++            /* Re-read monitors and the root size before the gui rebuilds
++             * its NSScreens from them. */
++            [self screenList];
+             // Regenerate NSScreens
+             [NSScreen resetScreens];
+             // Notify application about screen parameters change
 diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
-index b704816a2..ddffe7c61 100644
+index f1f4d6d..d3ba110 100644
 --- a/Source/x11/XGServerWindow.m
 +++ b/Source/x11/XGServerWindow.m
 @@ -39,6 +39,7 @@
@@ -393,7 +446,7 @@ index b704816a2..ddffe7c61 100644
            return;
          }
      }
-@@ -3411,6 +3497,11 @@ swapColors(unsigned char *image_data, NSBitmapImageRep *rep)
+@@ -3436,6 +3522,11 @@ swapColors(unsigned char *image_data, NSBitmapImageRep *rep)
  
    NSDebugLLog(@"Moving", @"Place %lu - o:%@, x:%@", window->number,
      NSStringFromRect(rect), NSStringFromRect(xFrame));
@@ -405,7 +458,7 @@ index b704816a2..ddffe7c61 100644
    XMoveResizeWindow (dpy, window->ident,
      window->siz_hints.x, window->siz_hints.y,
      window->siz_hints.width, window->siz_hints.height);
-@@ -4185,6 +4276,232 @@ static char xgps_blank_cursor_bits [] = {
+@@ -4210,6 +4301,232 @@ static char xgps_blank_cursor_bits [] = {
  static Cursor xgps_blank_cursor = None;
  static BOOL   cursor_hidden = NO;
  
@@ -638,7 +691,7 @@ index b704816a2..ddffe7c61 100644
  - (Cursor) _blankCursor
  {
    if (xgps_blank_cursor == None)
-@@ -4226,7 +4543,8 @@ static BOOL   cursor_hidden = NO;
+@@ -4251,7 +4568,8 @@ static BOOL   cursor_hidden = NO;
      {
        Cursor cid = (Cursor)[[NSCursor currentCursor] _cid];
  
@@ -648,7 +701,7 @@ index b704816a2..ddffe7c61 100644
      }
  }
  
-@@ -4368,51 +4686,42 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4393,51 +4711,42 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
  
  - (void) standardcursor: (int)style : (void **)cid
  {
@@ -732,7 +785,7 @@ index b704816a2..ddffe7c61 100644
  {
    Cursor cursor;
    NSBitmapImageRep *rep;
-@@ -4424,8 +4733,7 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4449,8 +4758,7 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
      {
        /* FIXME: We might create a blank cursor here? */
        NSLog(@"Could not convert cursor bitmap data");
@@ -742,7 +795,7 @@ index b704816a2..ddffe7c61 100644
      }
  
    if (hotp.x >= [rep pixelsWide])
-@@ -4440,8 +4748,7 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4465,8 +4773,7 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
  
    if (w <= 0 || h <= 0)
      {
@@ -752,7 +805,7 @@ index b704816a2..ddffe7c61 100644
      }
  
  #if HAVE_XCURSOR
-@@ -4449,8 +4756,7 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4474,8 +4781,7 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
    // alpha, and document the format.
    if (colors != 4)
      {
@@ -762,7 +815,7 @@ index b704816a2..ddffe7c61 100644
      }
  
    {
-@@ -4461,7 +4767,35 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4486,7 +4792,35 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
  
      // Copy the data from the image rep to the Xcursor structure
      swapColors((unsigned char *)xcursorImage->pixels, rep);
@@ -799,7 +852,7 @@ index b704816a2..ddffe7c61 100644
      cursor = XcursorImageLoadCursor(dpy, xcursorImage);
      XcursorImageDestroy(xcursorImage);
    }
-@@ -4491,8 +4825,7 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4516,8 +4850,7 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
    }
  #endif
  
@@ -809,7 +862,7 @@ index b704816a2..ddffe7c61 100644
  }
  
  - (void) recolorcursor: (NSColor *)fg : (NSColor *)bg : (void*) cid
-@@ -4524,6 +4857,25 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4549,6 +4882,25 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
    xb = [self xColorFromColor: xb];
  
    XRecolorCursor(dpy, cursor, &xf, &xb);
@@ -835,7 +888,7 @@ index b704816a2..ddffe7c61 100644
  }
  
  - (void) setcursor: (void*) cid
-@@ -4537,7 +4889,10 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4562,7 +4914,10 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
        return;
      }
  
@@ -847,7 +900,7 @@ index b704816a2..ddffe7c61 100644
  }
  
  - (void) freecursor: (void*) cid
-@@ -4551,7 +4906,28 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
+@@ -4576,7 +4931,28 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
        return;
      }
  
@@ -877,7 +930,7 @@ index b704816a2..ddffe7c61 100644
  }
  
  /*******************************************************************************
-@@ -4695,6 +5071,76 @@ _workAreas(Display *dpy, Window root)
+@@ -4720,6 +5096,76 @@ _workAreas(Display *dpy, Window root)
  }
  
  
@@ -954,7 +1007,7 @@ index b704816a2..ddffe7c61 100644
  /* This method assumes that we deal with one X11 screen - `defScreen`.
     Basically it means that we have DISPLAY variable set to `:0.0`.
     Where both digits have artbitrary values, but it defines once on
-@@ -4711,6 +5157,9 @@ _workAreas(Display *dpy, Window root)
+@@ -4736,6 +5182,9 @@ _workAreas(Display *dpy, Window root)
    NSArray	*workAreas = _workAreas(dpy, root);
    xScreenSize = _screenSize(dpy, defScreen);
  
@@ -964,7 +1017,7 @@ index b704816a2..ddffe7c61 100644
    monitorsCount = 0;
    if (monitors != NULL)
      {
-@@ -4751,8 +5200,20 @@ _workAreas(Display *dpy, Window root)
+@@ -4782,8 +5231,20 @@ _workAreas(Display *dpy, Window root)
                    
                    monitors[mi].screen_id = defScreen;
                    monitors[mi].depth = [self windowDepthForScreen: mi];
@@ -987,7 +1040,7 @@ index b704816a2..ddffe7c61 100644
  
  		  /* We can only use the work area provided by _NET_WORKAREA
  		   * if we have a single screen/monitor, because that property
-@@ -4797,6 +5258,21 @@ _workAreas(Display *dpy, Window root)
+@@ -4828,6 +5289,21 @@ _workAreas(Display *dpy, Window root)
              }
  
            monitorsCount = mi;
@@ -1009,7 +1062,7 @@ index b704816a2..ddffe7c61 100644
            if (monitorsCount != 0)
              {
                XRRFreeScreenResources(screen_res);
-@@ -4819,7 +5295,7 @@ _workAreas(Display *dpy, Window root)
+@@ -4850,7 +5326,7 @@ _workAreas(Display *dpy, Window root)
    monitors = NSZoneMalloc([self zone], sizeof(MonitorDevice));
    monitors[0].screen_id = defScreen;
    monitors[0].depth = [self windowDepthForScreen: 0];
@@ -1018,7 +1071,7 @@ index b704816a2..ddffe7c61 100644
    monitors[0].frame = NSMakeRect(0, 0, xScreenSize.width, xScreenSize.height);
  
    if (workAreas != nil)
-@@ -4889,38 +5365,16 @@ _workAreas(Display *dpy, Window root)
+@@ -4920,38 +5396,16 @@ _workAreas(Display *dpy, Window root)
    return depths;
  }
  
@@ -1064,9 +1117,28 @@ index b704816a2..ddffe7c61 100644
  }
  
  // `screen` is a monitor index not X11 screen
+diff --git a/Source/x11/XGServerWindow.m.orig b/Source/x11/XGServerWindow.m.orig
+index c5a70bc..f1f4d6d 100644
+--- a/Source/x11/XGServerWindow.m.orig
++++ b/Source/x11/XGServerWindow.m.orig
+@@ -4744,7 +4744,13 @@ _workAreas(Display *dpy, Window root)
+     }
+   
+ #ifdef HAVE_XRANDR
+-  XRRScreenResources *screen_res = XRRGetScreenResources(dpy, root);
++  /* Only outputs driven by a CRTC become screens, and the server already
++   * knows their configuration.  XRRGetScreenResources would make it probe
++   * every output for connected displays first, which costs tens of
++   * milliseconds per call (over 70 ms on some ARM boards) and runs at
++   * every application start and every screen change.
++   */
++  XRRScreenResources *screen_res = XRRGetScreenResourcesCurrent(dpy, root);
+ 
+   if (screen_res != NULL)
+     {
 diff --git a/Source/x11/cursorscale.c b/Source/x11/cursorscale.c
 new file mode 100644
-index 000000000..7c050f523
+index 0000000..7c050f5
 --- /dev/null
 +++ b/Source/x11/cursorscale.c
 @@ -0,0 +1,104 @@
@@ -1176,7 +1248,7 @@ index 000000000..7c050f523
 +}
 diff --git a/Tests/x11/cursorscale.m b/Tests/x11/cursorscale.m
 new file mode 100644
-index 000000000..828097a08
+index 0000000..828097a
 --- /dev/null
 +++ b/Tests/x11/cursorscale.m
 @@ -0,0 +1,113 @@
