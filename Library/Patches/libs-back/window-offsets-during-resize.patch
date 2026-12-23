@@ -1,0 +1,62 @@
+--- a/Source/x11/XGServerEvent.m
++++ b/Source/x11/XGServerEvent.m
+@@ -138,6 +138,10 @@
+ @end
+ #endif
+ 
++@interface XGServer (FrameExtents)
++- (unsigned long*) _getExtents: (Window)win;
++@end
++
+ @interface XGServer (Private)
+ - (void) receivedEvent: (void*)data
+                   type: (RunLoopEventType)type
+@@ -1834,6 +1838,8 @@
+           {
+             Window parent = xEvent.xreparent.parent;
+             XWindowAttributes wattr;
++            XWindowAttributes cattr;
++            unsigned long *extents;
+             float l;
+             float r;
+             float t;
+@@ -1855,12 +1861,36 @@
+ 
+             /* Find total parent size and subtract window size and
+              * top-left-corner offset to determine bottom-right-corner
+-             * offset.
++             * offset.  The window size has to be the one the server has
++             * now, as the parent size is: xframe is already the size of a
++             * resize that is still on its way, and taking it would make
++             * that resize part of the offsets of every later window.
+              */
++            if (!XGetWindowAttributes(dpy, cWin->ident, &cattr))
++              {
++                break;
++              }
+             r = wattr.width + wattr.border_width * 2;
+-            r -= (cWin->xframe.size.width + l);
++            r -= (cattr.width + l);
+             b = wattr.height + wattr.border_width * 2;
+-            b -= (cWin->xframe.size.height + t);
++            b -= (cattr.height + t);
++
++            /* The window manager says itself what its decorations take.
++             * All zero means that it has not worked that out yet, as this
++             * window does have an offset in its parent.
++             */
++            extents = [self _getExtents: cWin->ident];
++            if (extents != 0)
++              {
++                if (extents[0] != 0 || extents[2] != 0)
++                  {
++                    l = extents[0];
++                    r = extents[1];
++                    t = extents[2];
++                    b = extents[3];
++                  }
++                XFree(extents);
++              }
+ 
+             // Some window manager e.g. KDE2 put in multiple windows,
+             // so we have to find the right parent, closest to root
