@@ -1,0 +1,574 @@
+diff --git a/Source/GSBackend.m b/Source/GSBackend.m
+index 67f9716..a5af378 100644
+--- a/Source/GSBackend.m
++++ b/Source/GSBackend.m
+@@ -29,6 +29,17 @@
+ #include <Foundation/NSException.h>
+ #include <Foundation/NSUserDefaults.h>
+ 
++#if BUILD_SERVER == SERVER_x11 || BUILD_SERVER == SERVER_headless
++#include <Foundation/NSRunLoop.h>
++#include <AppKit/NSApplication.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++#endif
++
+ @interface GSBackend : NSObject
+ {
+ }
+@@ -57,6 +68,134 @@
+ @end
+ #endif
+ 
++#if BUILD_SERVER == SERVER_x11 || BUILD_SERVER == SERVER_headless
++/* -terminate: posts notifications, sends messages and allocates memory,
++ * none of which may happen in a signal handler: a signal that interrupts
++ * malloc() would leave the handler waiting forever for the allocator's
++ * lock.  So the handler only writes to a pipe, and the main run loop
++ * reads it and terminates the application from there.
++ */
++static int	terminationPipe[2] = { -1, -1 };
++
++static void
++requestTermination(int sig)
++{
++  int	savedErrno = errno;
++  char	c = 0;
++
++  /* A full pipe already holds a pending request, so a failed write
++   * loses nothing.
++   */
++  if (write(terminationPipe[1], &c, 1) < 0)
++    {
++      /* Nothing else is safe to do here. */
++    }
++  errno = savedErrno;
++}
++
++@interface GSTerminationSignalWatcher : NSObject <RunLoopEvents>
++@end
++
++@implementation GSTerminationSignalWatcher
++
++- (void) receivedEvent: (void*)data
++                  type: (RunLoopEventType)type
++                 extra: (void*)extra
++               forMode: (NSString*)mode
++{
++  static BOOL	terminating = NO;
++  char		buf[64];
++
++  while (read(terminationPipe[0], buf, sizeof(buf)) > 0)
++    {
++    }
++  /* -terminate: may run a modal loop (the delegate asking to save a
++   * document), which reaches this watcher again; a further signal must
++   * not start a second termination inside the first.
++   */
++  if (terminating)
++    {
++      return;
++    }
++  if (nil == NSApp)
++    {
++      exit(1);
++    }
++  terminating = YES;
++  [NSApp terminate: NSApp];
++  /* Only reached when the delegate cancelled the termination, so a later
++   * signal must be able to try again.
++   */
++  terminating = NO;
++}
++
++@end
++
++static BOOL
++setNonBlockingCloseOnExec(int fd)
++{
++  int	flags = fcntl(fd, F_GETFL);
++
++  if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
++    {
++      return NO;
++    }
++  flags = fcntl(fd, F_GETFD);
++  if (flags < 0 || fcntl(fd, F_SETFD, flags | FD_CLOEXEC) < 0)
++    {
++      return NO;
++    }
++  return YES;
++}
++
++/* Must run on the main thread, whose run loop serves the application. */
++static void
++installTerminationSignalHandlers(void)
++{
++  static GSTerminationSignalWatcher	*watcher = nil;
++  NSRunLoop				*loop;
++  NSString				*modes[3];
++  struct sigaction			action;
++  unsigned				i;
++
++  if (watcher != nil)
++    {
++      return;
++    }
++  if (pipe(terminationPipe) != 0
++    || !setNonBlockingCloseOnExec(terminationPipe[0])
++    || !setNonBlockingCloseOnExec(terminationPipe[1]))
++    {
++      [NSException raise: NSInternalInconsistencyException
++                  format: @"Unable to create the termination signal pipe: %s",
++                   strerror(errno)];
++    }
++
++  watcher = [GSTerminationSignalWatcher new];
++  loop = [NSRunLoop currentRunLoop];
++  /* The modal and tracking modes are included so that a signal also ends
++   * an application that is showing a modal panel or tracking the mouse.
++   */
++  modes[0] = NSDefaultRunLoopMode;
++  modes[1] = NSModalPanelRunLoopMode;
++  modes[2] = NSEventTrackingRunLoopMode;
++  for (i = 0; i < 3; i++)
++    {
++      [loop addEvent: (void*)(intptr_t)terminationPipe[0]
++                type: ET_RDESC
++             watcher: watcher
++             forMode: modes[i]];
++    }
++
++  memset(&action, 0, sizeof(action));
++  action.sa_handler = requestTermination;
++  sigemptyset(&action.sa_mask);
++  action.sa_flags = SA_RESTART;
++  sigaction(SIGTERM, &action, NULL);
++  sigaction(SIGINT, &action, NULL);
++}
++#endif
++
+ /* Call the correct initalization routines for the choosen
+    backend. This depends both on configuration data and defaults.
+ */
+@@ -71,12 +210,14 @@
+   /* Load in only one server */
+ #if BUILD_SERVER == SERVER_x11
+   [XGServer initializeBackend];
++  installTerminationSignalHandlers();
+ #elif BUILD_SERVER == SERVER_win32
+   [WIN32Server initializeBackend];
+ #elif BUILD_SERVER == SERVER_wayland
+   [WaylandServer initializeBackend];
+ #elif BUILD_SERVER == SERVER_headless
+   [HeadlessServer initializeBackend];
++  installTerminationSignalHandlers();
+ #else
+   [NSException raise: NSInternalInconsistencyException
+ 	       format: @"No Window Server configured in backend"];
+diff --git a/Source/headless/HeadlessServer.m b/Source/headless/HeadlessServer.m
+index 4f4b163..9d5e507 100644
+--- a/Source/headless/HeadlessServer.m
++++ b/Source/headless/HeadlessServer.m
+@@ -31,20 +31,6 @@
+ 
+ #include "headless/HeadlessServer.h"
+ 
+-/* Terminate cleanly if we get a signal to do so */
+-static void
+-terminate(int sig)
+-{
+-  if (nil != NSApp)
+-    {
+-      [NSApp terminate: NSApp];
+-    }
+-  else
+-    {
+-      exit(1);
+-    }
+-}
+-
+ @implementation HeadlessServer
+ 
+ /* Initialize AppKit backend */
+@@ -52,8 +38,6 @@ terminate(int sig)
+ {
+   NSDebugLog(@"Initializing GNUstep headless backend.\n");
+   [GSDisplayServer setDefaultServerClass: [HeadlessServer class]];
+-  signal(SIGTERM, terminate);
+-  signal(SIGINT, terminate);
+ }
+ 
+ - (NSArray *)screenList
+diff --git a/Source/x11/XGServer.m b/Source/x11/XGServer.m
+index dda465b..312e559 100644
+--- a/Source/x11/XGServer.m
++++ b/Source/x11/XGServer.m
+@@ -42,21 +42,6 @@
+ #include <Foundation/NSDebug.h>
+ #include <Foundation/NSDistributedNotificationCenter.h>
+ 
+-#include <signal.h>
+-/* Terminate cleanly if we get a signal to do so */
+-static void
+-terminate(int sig)
+-{
+-  if (nil != NSApp)
+-    {
+-      [NSApp terminate: NSApp];
+-    }
+-  else
+-    {
+-      exit(1);
+-    }
+-}
+-
+ #ifdef HAVE_WRASTER_H
+ #include "wraster.h"
+ #else
+@@ -370,8 +355,6 @@ _parse_display_name(NSString *name, int *dn, int *sn)
+ {
+   NSDebugLog(@"Initializing GNUstep x11 backend.\n");
+   [GSDisplayServer setDefaultServerClass: [XGServer class]];
+-  signal(SIGTERM, terminate);
+-  signal(SIGINT, terminate);
+ }
+ 
+ /**
+diff --git a/Tests/server/terminatesignal.m b/Tests/server/terminatesignal.m
+new file mode 100644
+index 0000000..7e585eb
+--- /dev/null
++++ b/Tests/server/terminatesignal.m
+@@ -0,0 +1,327 @@
++/* SIGTERM and SIGINT make the application terminate through -terminate:.
++ *
++ * The signal may arrive while the main thread is anywhere, for instance
++ * inside malloc(), and on any thread of the process.  -terminate: posts
++ * notifications, sends Objective-C messages and allocates memory, none of
++ * which is async-signal-safe, so it must not run in the signal handler: an
++ * application interrupted inside malloc() then deadlocks on the allocator's
++ * lock and never exits.  These checks send the signal while the main thread
++ * is busy allocating and expect -terminate: to run afterwards, once, on the
++ * main thread, from the run loop - also inside a modal session.
++ *
++ * Each case runs in a child process, so that the termination is observed
++ * from outside and a hang is caught by a timeout instead of hanging the
++ * test.
++ */
++#import <Foundation/Foundation.h>
++#import "Testing.h"
++
++#import <AppKit/AppKit.h>
++
++#include <errno.h>
++#include <pthread.h>
++#include <signal.h>
++#include <stdlib.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++/* What the child reports through its pipe when -terminate: has run. */
++#define REPORT_RUN_LOOP   'M'   /* main thread, after the busy period */
++#define REPORT_IN_SIGNAL  'S'   /* main thread, inside the busy period */
++#define REPORT_OTHER      'T'   /* on a thread other than the main one */
++#define REPORT_REENTERED  'R'   /* entered again before it had finished */
++#define CHILD_NO_DISPLAY  77
++#define EXPECTED          @"M"
++
++typedef enum
++{
++  CaseMainThread,
++  CaseOtherThread,
++  CaseTwice,
++  CaseModal
++} SignalCase;
++
++static int		reportFd = -1;
++static SignalCase	signalCase;
++static volatile int	busy = 0;
++static int		willTerminateCount = 0;
++static pthread_t	mainThread;
++static pthread_t	sleeper;
++
++static void *
++sleepForever(void *arg)
++{
++  for (;;)
++    {
++      pause();
++    }
++  return NULL;
++}
++
++/* Keeps the allocator busy for a while, so the signal is likely to land
++ * inside malloc() or free() as in an application doing real work. */
++static void
++allocateFor(NSTimeInterval seconds)
++{
++  NSDate	*end = [NSDate dateWithTimeIntervalSinceNow: seconds];
++
++  while ([end timeIntervalSinceNow] > 0)
++    {
++      unsigned	i;
++
++      for (i = 0; i < 1000; i++)
++	{
++	  free(malloc(16 + (i % 512)));
++	}
++    }
++}
++
++static void
++report(char c)
++{
++  ssize_t	n;
++
++  do
++    {
++      n = write(reportFd, &c, 1);
++    }
++  while (n < 0 && EINTR == errno);
++}
++
++@interface Probe : NSObject
++@end
++
++@implementation Probe
++
++- (void) willTerminate: (NSNotification*)n
++{
++  willTerminateCount++;
++  if (willTerminateCount > 1)
++    {
++      report(REPORT_REENTERED);
++      return;
++    }
++  if (!pthread_equal(pthread_self(), mainThread))
++    {
++      report(REPORT_OTHER);
++    }
++  else if (busy)
++    {
++      report(REPORT_IN_SIGNAL);
++    }
++  else
++    {
++      report(REPORT_RUN_LOOP);
++    }
++
++  if (CaseTwice == signalCase)
++    {
++      /* A second signal while the first termination is still under way
++       * must not start another one, even when the run loop runs again. */
++      pthread_kill(mainThread, SIGTERM);
++      [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode
++			      beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.2]];
++      [[NSRunLoop currentRunLoop] runMode: NSModalPanelRunLoopMode
++			      beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.2]];
++    }
++}
++
++- (void) busyWithSignal: (id)unused
++{
++  busy = 1;
++  if (CaseOtherThread == signalCase)
++    {
++      pthread_kill(sleeper, SIGTERM);
++    }
++  else
++    {
++      pthread_kill(mainThread, SIGTERM);
++    }
++  allocateFor(0.3);
++  busy = 0;
++}
++
++- (void) runModal: (id)unused
++{
++  NSPanel	*panel;
++
++  panel = [[NSPanel alloc] initWithContentRect: NSMakeRect(100, 100, 200, 100)
++				     styleMask: NSTitledWindowMask
++				       backing: NSBackingStoreBuffered
++					 defer: NO];
++  [self performSelector: @selector(busyWithSignal:)
++	     withObject: nil
++	     afterDelay: 0.1
++		inModes: [NSArray arrayWithObject: NSModalPanelRunLoopMode]];
++  [NSApp runModalForWindow: panel];
++  /* Only reached when the modal session ended without terminating. */
++  exit(3);
++}
++
++@end
++
++static void
++runChild(SignalCase c)
++{
++  Probe	*probe;
++
++  signalCase = c;
++  mainThread = pthread_self();
++  if (pthread_create(&sleeper, NULL, sleepForever, NULL) != 0)
++    {
++      exit(4);
++    }
++
++  NS_DURING
++    {
++      [NSApplication sharedApplication];
++    }
++  NS_HANDLER
++    {
++      exit(CHILD_NO_DISPLAY);
++    }
++  NS_ENDHANDLER
++
++  probe = [Probe new];
++  [[NSNotificationCenter defaultCenter]
++    addObserver: probe
++       selector: @selector(willTerminate:)
++	   name: NSApplicationWillTerminateNotification
++	 object: nil];
++
++  if (CaseModal == c)
++    {
++      [probe performSelector: @selector(runModal:)
++		  withObject: nil
++		  afterDelay: 0.1];
++    }
++  else
++    {
++      [probe performSelector: @selector(busyWithSignal:)
++		  withObject: nil
++		  afterDelay: 0.1];
++    }
++  [NSApp run];
++  /* -terminate: exits; returning from -run means it never ran. */
++  exit(2);
++}
++
++/* Runs one case in a child and returns everything it reported, one
++ * character per -terminate: notification.  *status gets the exit status,
++ * or -1 when the child had to be killed after the timeout. */
++static NSString *
++runCase(SignalCase c, int *status)
++{
++  int		fds[2];
++  pid_t		pid;
++  char		buf[16];
++  ssize_t	n;
++  NSDate	*deadline;
++
++  *status = -1;
++  if (pipe(fds) != 0)
++    {
++      return @"";
++    }
++  pid = fork();
++  if (0 == pid)
++    {
++      NSAutoreleasePool	*pool = [NSAutoreleasePool new];
++
++      close(fds[0]);
++      reportFd = fds[1];
++      runChild(c);
++      [pool release];
++      exit(5);
++    }
++  close(fds[1]);
++  if (pid < 0)
++    {
++      close(fds[0]);
++      return @"";
++    }
++
++  deadline = [NSDate dateWithTimeIntervalSinceNow: 10.0];
++  for (;;)
++    {
++      int	st;
++      pid_t	r = waitpid(pid, &st, WNOHANG);
++
++      if (r == pid)
++	{
++	  *status = st;
++	  break;
++	}
++      if ([deadline timeIntervalSinceNow] < 0)
++	{
++	  kill(pid, SIGKILL);
++	  waitpid(pid, &st, 0);
++	  break;
++	}
++      usleep(20000);
++    }
++  n = read(fds[0], buf, sizeof(buf));
++  close(fds[0]);
++  if (n <= 0)
++    {
++      return @"";
++    }
++  return [[[NSString alloc] initWithBytes: buf
++				   length: n
++				 encoding: NSASCIIStringEncoding] autorelease];
++}
++
++static BOOL
++exitedCleanly(int status)
++{
++  return status >= 0 && WIFEXITED(status) && 0 == WEXITSTATUS(status);
++}
++
++int
++main(void)
++{
++  NSAutoreleasePool	*arp = [NSAutoreleasePool new];
++  int			status;
++  NSString		*r;
++
++  START_SET("termination signal")
++
++  r = runCase(CaseMainThread, &status);
++  if (status >= 0 && WIFEXITED(status)
++    && CHILD_NO_DISPLAY == WEXITSTATUS(status))
++    {
++      SKIP("no display server available")
++    }
++
++  PASS(exitedCleanly(status),
++    "SIGTERM while the main thread allocates terminates the application")
++  PASS([r isEqual: EXPECTED],
++    "-terminate: runs from the run loop, not inside the signal handler"
++    " (reported \"%s\")", [r UTF8String])
++
++  r = runCase(CaseOtherThread, &status);
++  PASS(exitedCleanly(status),
++    "SIGTERM delivered to another thread terminates the application")
++  PASS([r isEqual: EXPECTED],
++    "-terminate: runs on the main thread when another thread got the"
++    " signal (reported \"%s\")", [r UTF8String])
++
++  r = runCase(CaseTwice, &status);
++  PASS(exitedCleanly(status),
++    "a second SIGTERM during termination does not prevent the exit")
++  PASS([r isEqual: EXPECTED],
++    "a second SIGTERM during termination does not run -terminate: again"
++    " (reported \"%s\")", [r UTF8String])
++
++  r = runCase(CaseModal, &status);
++  PASS(exitedCleanly(status),
++    "SIGTERM during a modal session terminates the application")
++  PASS([r isEqual: EXPECTED],
++    "-terminate: runs from the modal session's run loop"
++    " (reported \"%s\")", [r UTF8String])
++
++  END_SET("termination signal")
++
++  [arp release];
++  return 0;
++}
