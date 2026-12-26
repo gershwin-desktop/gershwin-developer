@@ -1,0 +1,17 @@
+diff --git a/Source/fontconfig/FCFontEnumerator.m b/Source/fontconfig/FCFontEnumerator.m
+index c5a0ede..6b5c1d0 100644
+--- a/Source/fontconfig/FCFontEnumerator.m
++++ b/Source/fontconfig/FCFontEnumerator.m
+@@ -345,6 +345,12 @@ static NSArray *faFromFc(FcPattern *pat)
+ 		  nil];
+ }
+ 
++- (void) refreshFontCache
++{
++  FcInitReinitialize();
++  [super refreshFontCache];
++}
++
+ - (void) enumerateFontsAndFamilies
+ {
+   int i;
