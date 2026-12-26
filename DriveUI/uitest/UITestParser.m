@@ -856,6 +856,8 @@ case DDSRoleLabel:                        return @"NSTextField";
                   cmd.string2 = [words objectAtIndex: 0];
                   [cmd.words addObject: [words objectAtIndex: 1]];
                   [cmd.words addObject: [words objectAtIndex: 2]];
+                  /* Consumed, so the timeout clause after them is seen. */
+                  [words removeObjectsInRange: NSMakeRange(0, 3)];
                 }
               /* optional trailing timeout 30s / 100ms */
               if ([words count] > 0 && [[words objectAtIndex: 0] isEqualToString: @"timeout"])

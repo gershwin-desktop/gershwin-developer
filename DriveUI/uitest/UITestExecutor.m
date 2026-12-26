@@ -252,15 +252,15 @@ static NSString *CommandName(UITestCommandType t)
   NSDate *start = nil;
   int rc = 0;
 
-  /* free-form duration timeout for wait-until is carried in words[0] (the
-   * parser stores only the duration token after the "timeout" keyword).  The
-   * count form (assertKind == DDSAssertXWindowCount) puts its operator and
-   * operand in words instead, so it keeps the default timeout. */
+  /* free-form duration timeout for wait-until is carried in words (the
+   * parser stores only the duration token after the "timeout" keyword): in
+   * words[0], or in words[2] for the count form (assertKind ==
+   * DDSAssertXWindowCount), whose operator and operand come first. */
   double cTimeout = 2.0;
-  if (cmd.type == DDSCmdWaitUntil && [[cmd words] count] > 0
-      && cmd.assertKind != DDSAssertXWindowCount)
+  NSUInteger durIndex = (cmd.assertKind == DDSAssertXWindowCount) ? 2 : 0;
+  if (cmd.type == DDSCmdWaitUntil && [[cmd words] count] > durIndex)
     {
-      NSString *durTok = [[cmd words] objectAtIndex: 0];
+      NSString *durTok = [[cmd words] objectAtIndex: durIndex];
       /* durationForString: honours the "ms"/"s"/"m" suffix; a raw doubleValue
        * would turn "timeout 200ms" into 200 SECONDS. */
       cTimeout = [UITestExecutor durationForString: durTok];
@@ -512,7 +512,7 @@ static NSString *CommandName(UITestCommandType t)
             if (cmd.assertKind == DDSAssertXWindowCount)
               {
                 NSString *op = ([cmd.words count] > 0) ? [cmd.words objectAtIndex: 0] : @"=";
-                NSString *expectedStr = [self expandVariables: [cmd.words lastObject]];
+                NSString *expectedStr = [self expandVariables: [cmd.words objectAtIndex: 1]];
                 int expected = [expectedStr intValue];
                 ok = [engine_ assertXWindow: cmd.string measure: cmd.string2 op: op
                   expected: expected error: nil];

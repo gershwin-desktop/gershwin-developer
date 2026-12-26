@@ -56,6 +56,21 @@ main(void)
              "wait until button keeps its timeout");
   PASS(cmd.role == DDSRoleButton, "wait until button keeps its role");
 
+  /* The count form left its measure, operator and operand in front of the
+   * timeout, so the wait gave up after the 2 s default. */
+  cmd = parseOne(@"wait until xwindow \"Notepad\" count >= 1 timeout 60s");
+  PASS(cmd != nil && cmd.assertKind == DDSAssertXWindowCount,
+       "wait until xwindow count parses");
+  PASS_EQUAL(cmd.string2, @"count", "wait until xwindow keeps its measure");
+  PASS([cmd.words count] == 3
+       && [[cmd.words objectAtIndex: 0] isEqual: @">="]
+       && [[cmd.words objectAtIndex: 1] isEqual: @"1"]
+       && [[cmd.words objectAtIndex: 2] isEqual: @"60s"],
+       "wait until xwindow count keeps operator, operand and timeout");
+
+  cmd = parseOne(@"wait until xwindow \"Notepad\" count = 0");
+  PASS([cmd.words count] == 2, "wait until xwindow count without a timeout");
+
   /* Without the text, the assert matched any widget at all, so "not
    * exists" always failed. */
   cmd = parseOne(@"assert not exists text \"was not accepted\"");
