@@ -1,0 +1,762 @@
+diff --git a/Headers/AppKit/NSAlert.h b/Headers/AppKit/NSAlert.h
+index 45e508c48..d6bf081b5 100644
+--- a/Headers/AppKit/NSAlert.h
++++ b/Headers/AppKit/NSAlert.h
+@@ -93,6 +93,7 @@
+ @class NSButton;
+ @class NSImage;
+ @class NSWindow;
++@class NSView;
+ 
+ #if OS_API_VERSION(MAC_OS_X_VERSION_10_3, GS_API_LATEST)
+ 
+@@ -119,6 +120,10 @@ APPKIT_EXPORT_CLASS
+   id _modalDelegate;
+   SEL _didEndSelector;
+   NSInteger _result;
++  NSView *_accessory_view;
++  NSButton *_suppression_button;
++  BOOL _shows_suppression_button;
++  BOOL _laid_out;
+ }
+ 
+ #if OS_API_VERSION(MAC_OS_X_VERSION_10_4, GS_API_LATEST)
+@@ -245,6 +250,48 @@ APPKIT_EXPORT_CLASS
+ 		completionHandler:(GSNSWindowDidEndSheetCallbackBlock)handler;
+ #endif
+ 
++#if OS_API_VERSION(MAC_OS_X_VERSION_10_5, GS_API_LATEST)
++/**
++ *  Returns the view shown between the informative text and the buttons,
++ *  or nil (the default).
++ */
++- (NSView *) accessoryView;
++
++/**
++ *  Sets a view to show between the informative text and the buttons.
++ *  The alert grows to fit it.  To move it from where the alert puts it,
++ *  call -layout first and change its frame afterwards.
++ */
++- (void) setAccessoryView: (NSView *)view;
++
++/**
++ *  Lays the alert out now instead of just before it is shown.  Call it
++ *  after setting everything else when you want to change the layout,
++ *  for example the frame of the accessory view; showing the alert then
++ *  keeps those changes.
++ */
++- (void) layout;
++
++/**
++ *  Returns whether the alert shows a suppression checkbox (NO by default).
++ */
++- (BOOL) showsSuppressionButton;
++
++/**
++ *  Sets whether the alert shows a suppression checkbox, which lets the
++ *  user opt out of seeing the alert again.
++ */
++- (void) setShowsSuppressionButton: (BOOL)flag;
++
++/**
++ *  Returns the suppression checkbox.  It is titled "Do not show this
++ *  message again" and unchecked until changed; its title and state can be
++ *  set before the alert is shown, and its state still tells what the user
++ *  chose after the alert has ended.
++ */
++- (NSButton *) suppressionButton;
++#endif
++
+ @end
+ 
+ /*
+diff --git a/Resources/English.lproj/Localizable.strings b/Resources/English.lproj/Localizable.strings
+index 14debef03..4cbaea1d2 100644
+--- a/Resources/English.lproj/Localizable.strings
++++ b/Resources/English.lproj/Localizable.strings
+@@ -198,6 +198,8 @@ add comments above this one
+ "Alert" = "Alert";
+ /* File: ../Source/NSAlert.m:2007 */
+ "No information" = "No information";
++/* File: ../Source/NSAlert.m */
++"Do not show this message again" = "Do not show this message again";
+ 
+ 
+ /*** Strings from ../Source/NSApplication.m ***/
+diff --git a/Resources/French.lproj/Localizable.strings b/Resources/French.lproj/Localizable.strings
+index 77aa8ca99..9d0ce064e 100644
+--- a/Resources/French.lproj/Localizable.strings
++++ b/Resources/French.lproj/Localizable.strings
+@@ -150,6 +150,8 @@ add comments above this one
+ /* File: ../Source/NSAlert.m:2007 */
+ /* Flag: untranslated */
+ "No information" = "No information";
++/* File: ../Source/NSAlert.m */
++"Do not show this message again" = "Ne plus afficher ce message";
+ 
+ /* File: ../Source/NSApplication.m:4295 */
+ /* Flag: untranslated */
+diff --git a/Resources/German.lproj/Localizable.strings b/Resources/German.lproj/Localizable.strings
+index 1478f8da1..6444cbae1 100644
+--- a/Resources/German.lproj/Localizable.strings
++++ b/Resources/German.lproj/Localizable.strings
+@@ -235,6 +235,8 @@ add comments above this one
+ "Alert" = "Hinweis";
+ /* File: ../Source/NSAlert.m:2007 */
+ "No information" = "Keine Information";
++/* File: ../Source/NSAlert.m */
++"Do not show this message again" = "Diese Meldung nicht mehr anzeigen";
+ 
+ 
+ /*** Strings from ../Source/NSApplication.m ***/
+diff --git a/Resources/Spanish.lproj/Localizable.strings b/Resources/Spanish.lproj/Localizable.strings
+index 4ba6fbc02..48e0823d0 100644
+--- a/Resources/Spanish.lproj/Localizable.strings
++++ b/Resources/Spanish.lproj/Localizable.strings
+@@ -223,6 +223,8 @@ add comments above this one
+ "Alert" = "Alerta";
+ /* File: ../Source/NSAlert.m:2007 */
+ "No information" = "No hay informaci\U00F3n";
++/* File: ../Source/NSAlert.m */
++"Do not show this message again" = "No volver a mostrar este mensaje";
+ 
+ 
+ /*** Strings from ../Source/NSApplication.m ***/
+diff --git a/Source/NSAlert.m b/Source/NSAlert.m
+index 9c339ee21..c109be12b 100644
+--- a/Source/NSAlert.m
++++ b/Source/NSAlert.m
+@@ -201,6 +201,9 @@ static GSAlertPanel	*criticalAlertPanel = nil;
+   NSScrollView	*scroll;
+   NSInteger	result;
+   BOOL          isGreen;  // we were unarchived and not resized.
++  NSMutableArray *moreButtons;   // the fourth and later buttons of an NSAlert
++  NSView	*accessoryView;
++  NSButton	*suppressionButton;
+ }
+ 
+ - (id) _initWithoutGModel;
+@@ -217,6 +220,8 @@ static GSAlertPanel	*criticalAlertPanel = nil;
+ 		 alt: (NSString*)alternateButton
+ 	       other: (NSString*)otherButton;
+ - (void) setButtons: (NSArray *)buttons;
++- (void) setAccessoryView: (NSView *)view
++	suppressionButton: (NSButton *)button;
+ - (void) sizePanelToFit;
+ - (void) buttonAction: (id)sender;
+ - (NSInteger) result;
+@@ -292,6 +297,9 @@ static const float ButtonMinWidth = 72.0;
+   RELEASE(titleField);
+   RELEASE(messageField);
+   RELEASE(scroll);
++  RELEASE(moreButtons);
++  RELEASE(accessoryView);
++  RELEASE(suppressionButton);
+   [super dealloc];
+ }
+ 
+@@ -352,25 +360,48 @@ setControl(NSView* content, id control, NSString *title)
+     }
+ }
+ 
++/* Adds the views in view that take the keyboard, in the order of the
++ * subviews, to views. */
+ static void
+-setButton(NSView* content, NSButton *control, NSButton *template)
++addKeyViews(NSView *view, NSMutableArray *views)
+ {
+-  if (template != nil)
++  NSEnumerator *e;
++  NSView *sub;
++
++  if ([view acceptsFirstResponder])
+     {
+-      [control setTitle: [template title]];
+-      [control setKeyEquivalent: [template keyEquivalent]];
+-      [control setKeyEquivalentModifierMask:
+-		 [template keyEquivalentModifierMask]];
+-      [control setTag: [template tag]];
+-      [control sizeToFit];
+-      if (!useControl(control))
++      [views addObject: view];
++      return;
++    }
++  e = [[view subviews] objectEnumerator];
++  while ((sub = [e nextObject]) != nil)
++    {
++      addKeyViews(sub, views);
++    }
++}
++
++/* Shows one of an NSAlert's own buttons in the place of one of the
++ * panel's buttons.  The panel keeps its own button when there is none. */
++static void
++showButton(NSView *content, NSButton **slot, NSButton *button)
++{
++  if (button == nil)
++    {
++      if (useControl(*slot))
+ 	{
+-	  [content addSubview: control];
++	  [*slot removeFromSuperview];
+ 	}
++      return;
+     }
+-  else if (useControl(control))
++  if (*slot != button)
+     {
+-      [control removeFromSuperview];
++      [*slot removeFromSuperview];
++      ASSIGN(*slot, button);
++    }
++  [button sizeToFit];
++  if ([button superview] != content)
++    {
++      [content addSubview: button];
+     }
+ }
+ 
+@@ -381,12 +412,14 @@ setKeyEquivalent(NSButton *button)
+   
+   if (![[button keyEquivalent] isEqualToString: @"\r"])
+     {
+-      if ([title isEqualToString: _(@"Cancel")])
++      if ([title isEqualToString: _(@"Cancel")]
++	|| [title isEqualToString: @"Cancel"])
+ 	{
+ 	  [button setKeyEquivalent: @"\e"];
+ 	  [button setKeyEquivalentModifierMask: 0];
+ 	}
+-      else if ([title isEqualToString: _(@"Don't Save")])
++      else if ([title isEqualToString: _(@"Don't Save")]
++	|| [title isEqualToString: @"Don't Save"])
+ 	{
+ 	  [button setKeyEquivalent: @"d"];
+ 	  [button setKeyEquivalentModifierMask: NSCommandKeyMask];
+@@ -521,16 +554,23 @@ setKeyEquivalent(NSButton *button)
+ {
+   NSRect	bounds;
+   NSSize	ssize; 			// screen size (corrected).
+-  NSSize	bsize; 			// button size (max of the three).
++  NSSize	bsize; 			// button size (max of all buttons).
++  NSSize	csize = {0.0, 0.0};	// suppression checkbox size.
++  NSSize	asize = {0.0, 0.0};	// accessory view size.
+   NSSize	wsize = {0.0, 0.0}; 	// window size (computed).
+   NSScreen	*screen;
+   NSView	*content;
+-  NSButton	*buttons[3];
++  NSMutableArray *buttons;
+   float		position = 0.0;
+-  int		numberOfButtons;
+-  int		i;
++  float		rowHeight = 0.0;	// the buttons, and the checkbox beside them.
++  float		checkRowHeight = 0.0;	// the checkbox on a row of its own.
++  float		bottom = 0.0;		// top of everything below the message.
++  NSUInteger	numberOfButtons;
++  NSUInteger	i;
+   BOOL		needsScroll;
+   BOOL		couldNeedScroll;
++  BOOL		hasAccessory = useControl(accessoryView);
++  BOOL		hasCheckbox = useControl(suppressionButton);
+   NSUInteger	mask = [self styleMask];
+ 
+   /*
+@@ -568,33 +608,89 @@ setKeyEquivalent(NSButton *button)
+   // Let's count the buttons.
+   bsize.width = ButtonMinWidth;
+   bsize.height = ButtonMinHeight;
+-  buttons[0] = defButton;
+-  buttons[1] = altButton;
+-  buttons[2] = othButton;
+-  numberOfButtons = 0;
+-  for (i = 0; i < 3; i++)
++  buttons = [NSMutableArray arrayWithCapacity: 3 + [moreButtons count]];
++  if (useControl(defButton))
+     {
+-      if (useControl(buttons[i]))
+-	{
+-	  NSRect rect = [buttons[i] frame];
++      [buttons addObject: defButton];
++    }
++  if (useControl(altButton))
++    {
++      [buttons addObject: altButton];
++    }
++  if (useControl(othButton))
++    {
++      [buttons addObject: othButton];
++    }
++  if (moreButtons != nil)
++    {
++      [buttons addObjectsFromArray: moreButtons];
++    }
++  numberOfButtons = [buttons count];
++  for (i = 0; i < numberOfButtons; i++)
++    {
++      NSRect rect = [[buttons objectAtIndex: i] frame];
+ 
+-	  if (bsize.width < rect.size.width)
+-	    {
+-	      bsize.width = rect.size.width;
+-	    }
+-	  if (bsize.height < rect.size.height)
+-	    {
+-	      bsize.height = rect.size.height;
+-	    }
+-	  numberOfButtons++;
++      if (bsize.width < rect.size.width)
++	{
++	  bsize.width = rect.size.width;
++	}
++      if (bsize.height < rect.size.height)
++	{
++	  bsize.height = rect.size.height;
+ 	}
+     }
+ 
+   if (numberOfButtons > 0)
++    {
++      rowHeight = bsize.height;
++    }
++  if (hasAccessory)
++    {
++      asize = [accessoryView frame].size;
++    }
++
++  if (numberOfButtons > 0 || hasCheckbox)
+     {
+       // (with NSGetAlertPanel, there could be zero buttons).
+-      float	width = (bsize.width + ButtonInterspace) * numberOfButtons
+-		  -ButtonInterspace + ButtonMargin * 2;
++      float	width = ButtonMargin * 2;
++
++      if (numberOfButtons > 0)
++	{
++	  width += (bsize.width + ButtonInterspace) * numberOfButtons
++	    - ButtonInterspace;
++	}
++      /* The suppression checkbox sits at the left margin of the text,
++	 level with the buttons and at least two button gaps away from
++	 them, where the panel is wide enough for that anyway.  Otherwise
++	 it gets a row of its own above the buttons rather than widen the
++	 panel. */
++      if (hasCheckbox)
++	{
++	  float	beside;
++	  float	room = MAX(MAX(width, WinMinWidth), wsize.width);
++
++	  [suppressionButton sizeToFit];
++	  csize = [suppressionButton frame].size;
++	  beside = width + MessageHorzMargin - ButtonMargin + csize.width;
++	  if (numberOfButtons > 0)
++	    {
++	      beside += 2 * ButtonInterspace;
++	    }
++	  if (hasAccessory)
++	    {
++	      room = MAX(room, asize.width + 2 * MessageHorzMargin);
++	    }
++	  if (numberOfButtons == 0 || beside <= room)
++	    {
++	      width = beside;
++	      rowHeight = MAX(rowHeight, csize.height);
++	    }
++	  else
++	    {
++	      checkRowHeight = csize.height + MessageVertMargin;
++	      width = MAX(width, csize.width + 2 * MessageHorzMargin);
++	    }
++	}
+       /*
+        * If the buttons are too wide or too high to fit in the screen,
+        * then too bad! Thought it would be simple enough to put them
+@@ -606,7 +702,23 @@ setKeyEquivalent(NSButton *button)
+ 	{
+ 	  wsize.width = width;
+ 	}
+-      wsize.height += ButtonBottom + bsize.height;
++      wsize.height += ButtonBottom + rowHeight + checkRowHeight;
++      bottom = ButtonBottom + rowHeight + checkRowHeight;
++    }
++
++  /* The accessory view keeps its size and goes between the message and
++     the buttons, so the panel grows by its height and is at least as wide
++     as it is with the text margins on both sides. */
++  if (hasAccessory)
++    {
++      float	width = asize.width + 2 * MessageHorzMargin;
++
++      if (wsize.width < width)
++	{
++	  wsize.width = width;
++	}
++      wsize.height += asize.height + MessageVertMargin;
++      bottom += MessageVertMargin + asize.height;
+     }
+ 
+   // Let's see the size of the messageField and how to place it.
+@@ -673,25 +785,54 @@ setKeyEquivalent(NSButton *button)
+   content = [self contentView];
+   bounds = [content bounds];
+ 
+-  // Now we can place the buttons.
++  // Now we can place the buttons, the first one rightmost.
+   if (numberOfButtons > 0)
+     {
+       position = bounds.origin.x + bounds.size.width - ButtonMargin;
+-      for (i = 0; i < 3; i++)
++      for (i = 0; i < numberOfButtons; i++)
+ 	{
+-	  if (useControl(buttons[i]))
+-	    {
+-	      NSRect	rect;
+-
+-	      position -= bsize.width;
+-	      rect.origin.x = position;
+-	      rect.origin.y = bounds.origin.y + ButtonBottom;
+-	      rect.size.width = bsize.width;
+-	      rect.size.height = bsize.height;
+-	      [buttons[i] setFrame: rect];
+-	      position -= ButtonInterspace;
+-	    }
++	  NSRect	rect;
++
++	  position -= bsize.width;
++	  rect.origin.x = position;
++	  rect.origin.y = bounds.origin.y + ButtonBottom
++	    + (rowHeight - bsize.height) / 2;
++	  rect.size.width = bsize.width;
++	  rect.size.height = bsize.height;
++	  [[buttons objectAtIndex: i] setFrame: rect];
++	  position -= ButtonInterspace;
++	}
++    }
++
++  // The suppression checkbox, level with the buttons or above them.
++  if (hasCheckbox)
++    {
++      NSRect	rect;
++
++      rect.origin.x = bounds.origin.x + MessageHorzMargin;
++      if (checkRowHeight > 0)
++	{
++	  rect.origin.y = bounds.origin.y + ButtonBottom + rowHeight
++	    + MessageVertMargin;
++	}
++      else
++	{
++	  rect.origin.y = bounds.origin.y + ButtonBottom
++	    + (rowHeight - csize.height) / 2;
+ 	}
++      rect.size = csize;
++      [suppressionButton setFrame: rect];
++    }
++
++  // The accessory view, above the buttons, left-aligned with the message.
++  if (hasAccessory)
++    {
++      NSRect	rect;
++
++      rect.origin.x = bounds.origin.x + MessageHorzMargin;
++      rect.origin.y = bounds.origin.y + bottom - asize.height;
++      rect.size = asize;
++      [accessoryView setFrame: rect];
+     }
+ 
+   // Finaly, place the message.
+@@ -706,15 +847,7 @@ setKeyEquivalent(NSButton *button)
+ 
+ 	  // The scroll view takes all the space that is available.
+ 	  srect.origin.x = bounds.origin.x + MessageHorzMargin;
+-	  if (numberOfButtons > 0)
+-	    {
+-	      srect.origin.y = bounds.origin.y + ButtonBottom
+-		+ bsize.height + MessageVertMargin;
+-	    }
+-	  else
+-	    {
+-	      srect.origin.y = bounds.origin.y + MessageVertMargin;
+-	    }
++	  srect.origin.y = bounds.origin.y + bottom + MessageVertMargin;
+ 	  srect.size.width = bounds.size.width - 2 * MessageHorzMargin;
+ 	  srect.size.height = bounds.origin.y + bounds.size.height
+ 	    + MessageTop - srect.origin.y;
+@@ -748,20 +881,21 @@ setKeyEquivalent(NSButton *button)
+ 	  /*
+ 	   * We must center vertically the messageField because
+ 	   * the window has a minimum size, thus may be greater
+-	   * than expected.
++	   * than expected.  With an accessory view the message is
++	   * left-aligned with it, otherwise centered.
+ 	   */
+-	  mrect.origin.x = (wsize.width - mrect.size.width)/2;
+-	  vmargin = bounds.size.height + LineBottom-mrect.size.height;
+-	  if (numberOfButtons > 0)
++	  if (hasAccessory)
+ 	    {
+-	      vmargin -= ButtonBottom + bsize.height;
++	      mrect.origin.x = bounds.origin.x + MessageHorzMargin;
+ 	    }
+-	  vmargin/= 2.0; // if negative, it'll bite up and down.
+-	  mrect.origin.y = bounds.origin.y + vmargin;
+-	  if (numberOfButtons > 0)
++	  else
+ 	    {
+-	      mrect.origin.y += ButtonBottom + bsize.height;
++	      mrect.origin.x = (wsize.width - mrect.size.width)/2;
+ 	    }
++	  vmargin = bounds.size.height + LineBottom - mrect.size.height
++	    - bottom;
++	  vmargin/= 2.0; // if negative, it'll bite up and down.
++	  mrect.origin.y = bounds.origin.y + bottom + vmargin;
+ 	  [messageField setFrame: mrect];
+ 	}
+     }
+@@ -949,10 +1083,38 @@ setKeyEquivalent(NSButton *button)
+ {
+   NSView *content = [self contentView];
+   NSUInteger count = [buttons count];
++  NSUInteger i;
++
++  /* The alert's own buttons are shown, not copies of them, so that what
++     the caller changes on them shows and clicking one of them ends the
++     alert with its tag, however many buttons there are. */
++  if (count > 0 && [[buttons objectAtIndex: 0] image] == nil)
++    {
++      NSButton *first = [buttons objectAtIndex: 0];
++
++      [first setHighlightsBy: NSPushInCellMask | NSChangeGrayCellMask
++			      | NSContentsCellMask];
++      [first setImagePosition: NSImageRight];
++      [first setImage: [NSImage imageNamed: @"common_ret"]];
++      [first setAlternateImage: [NSImage imageNamed: @"common_retH"]];
++    }
++  showButton(content, &defButton, count > 0 ? [buttons objectAtIndex: 0] : nil);
++  showButton(content, &altButton, count > 1 ? [buttons objectAtIndex: 1] : nil);
++  showButton(content, &othButton, count > 2 ? [buttons objectAtIndex: 2] : nil);
++  [moreButtons makeObjectsPerformSelector: @selector(removeFromSuperview)];
++  DESTROY(moreButtons);
++  if (count > 3)
++    {
++      moreButtons = [[NSMutableArray alloc] initWithCapacity: count - 3];
++      for (i = 3; i < count; i++)
++	{
++	  NSButton *button = [buttons objectAtIndex: i];
+ 
+-  setButton(content, defButton, count > 0 ? [buttons objectAtIndex: 0] : nil);
+-  setButton(content, altButton, count > 1 ? [buttons objectAtIndex: 1] : nil);
+-  setButton(content, othButton, count > 2 ? [buttons objectAtIndex: 2] : nil);
++	  [button sizeToFit];
++	  [content addSubview: button];
++	  [moreButtons addObject: button];
++	}
++    }
+   if (useControl(defButton))
+     {
+       [self makeFirstResponder: defButton];
+@@ -982,12 +1144,77 @@ setKeyEquivalent(NSButton *button)
+       [defButton setPreviousKeyView: nil];
+       [defButton setNextKeyView: nil];
+     }
++  /* With more buttons, Tab goes through them from left to right, the
++     first one being rightmost. */
++  if (count > 3)
++    {
++      for (i = count - 1; i > 0; i--)
++	{
++	  [[buttons objectAtIndex: i]
++	    setNextKeyView: [buttons objectAtIndex: i - 1]];
++	}
++      [defButton setNextKeyView: [buttons objectAtIndex: count - 1]];
++    }
++  /* After the first button, Tab goes to the controls of the accessory
++     view and to the suppression checkbox, then on to the other buttons. */
++  if (count > 0)
++    {
++      NSMutableArray *views = [NSMutableArray array];
++      NSView *after = [defButton nextKeyView];
++      NSView *last = defButton;
++
++      if (accessoryView != nil)
++	{
++	  addKeyViews(accessoryView, views);
++	}
++      if (suppressionButton != nil)
++	{
++	  [views addObject: suppressionButton];
++	}
++      for (i = 0; i < [views count]; i++)
++	{
++	  [last setNextKeyView: [views objectAtIndex: i]];
++	  last = [views objectAtIndex: i];
++	}
++      if (last != defButton)
++	{
++	  [last setNextKeyView: after != nil ? after : (NSView *)defButton];
++	}
++    }
+ 
+   [self sizePanelToFit];
+   isGreen = YES;
+   result = NSAlertErrorReturn; 	/* If no button was pressed	*/
+ }
+ 
++/* The accessory view and the suppression checkbox of an NSAlert, nil
++   for none.  They belong to the alert, which keeps them, and with them
++   the state of the checkbox, after the panel is gone. */
++- (void) setAccessoryView: (NSView *)view
++	suppressionButton: (NSButton *)button
++{
++  NSView *content = [self contentView];
++
++  if (accessoryView != view)
++    {
++      [accessoryView removeFromSuperview];
++      ASSIGN(accessoryView, view);
++    }
++  if (suppressionButton != button)
++    {
++      [suppressionButton removeFromSuperview];
++      ASSIGN(suppressionButton, button);
++    }
++  if (view != nil && [view superview] != content)
++    {
++      [content addSubview: view];
++    }
++  if (button != nil && [button superview] != content)
++    {
++      [content addSubview: button];
++    }
++}
++
+ @end /* GSAlertPanel */
+ 
+ @implementation GSAlertPanel (GMArchiverMethods)
+@@ -1925,6 +2152,8 @@ NSRunAlertPanelRelativeToWindow(NSString *title,
+   RELEASE(_buttons);
+   RELEASE(_help_anchor);
+   RELEASE(_window);
++  RELEASE(_accessory_view);
++  RELEASE(_suppression_button);
+   [super dealloc];
+ }
+ 
+@@ -2030,6 +2259,73 @@ NSRunAlertPanelRelativeToWindow(NSString *title,
+   return _delegate;
+ }
+ 
++- (void) setAccessoryView: (NSView *)view
++{
++  ASSIGN(_accessory_view, view);
++}
++
++- (NSView *) accessoryView
++{
++  return _accessory_view;
++}
++
++- (void) setShowsSuppressionButton: (BOOL)flag
++{
++  _shows_suppression_button = flag;
++}
++
++- (BOOL) showsSuppressionButton
++{
++  return _shows_suppression_button;
++}
++
++- (NSButton *) suppressionButton
++{
++  if (_suppression_button == nil)
++    {
++      _suppression_button = [[NSButton alloc] initWithFrame: NSZeroRect];
++      [_suppression_button setButtonType: NSSwitchButton];
++      [_suppression_button setTitle: _(@"Do not show this message again")];
++      [_suppression_button setFont: [NSFont systemFontOfSize: 0]];
++      [_suppression_button setState: NSOffState];
++      [_suppression_button sizeToFit];
++    }
++  return _suppression_button;
++}
++
++/* Lays the panel out now.  Running the alert then shows this panel as it
++   is, with whatever the caller changed after this, and lays out a new one
++   the next time. */
++- (void) layout
++{
++  [self _setupPanel];
++  _laid_out = YES;
++}
++
++- (void) _setupPanelUnlessLaidOut
++{
++  if (!_laid_out || _window == nil)
++    {
++      [self _setupPanel];
++    }
++  _laid_out = NO;
++}
++
++/* Sent by the alert's buttons, which are shown in its panel. */
++- (void) buttonAction: (id)sender
++{
++  id panel = [sender window];
++
++  if (![panel respondsToSelector: @selector(buttonAction:)])
++    {
++      panel = _window;
++    }
++  if (panel != self && [panel respondsToSelector: @selector(buttonAction:)])
++    {
++      [panel buttonAction: sender];
++    }
++}
++
+ - (void) _setupPanel
+ {
+   if (GSCurrentThread() != GSAppKitThread)
+@@ -2044,6 +2340,7 @@ NSRunAlertPanelRelativeToWindow(NSString *title,
+       NSString *title;
+ 
+       panel = [[GSAlertPanel alloc] init];
++      RELEASE(_window);
+       _window = panel;
+ 
+       switch (_style)
+@@ -2067,6 +2364,9 @@ NSRunAlertPanelRelativeToWindow(NSString *title,
+         {
+           [self addButtonWithTitle: @"OK"];
+         }
++      [panel setAccessoryView: _accessory_view
++	    suppressionButton: _shows_suppression_button
++		? [self suppressionButton] : nil];
+       [panel setButtons: _buttons];
+     }
+ }
+@@ -2082,7 +2382,7 @@ NSRunAlertPanelRelativeToWindow(NSString *title,
+     }
+   else
+     {
+-      [self _setupPanel];
++      [self _setupPanelUnlessLaidOut];
+       [NSApp runModalForWindow: _window];
+       [_window orderOut: self];
+       _result = [(GSAlertPanel*)_window result];
+@@ -2096,7 +2396,7 @@ NSRunAlertPanelRelativeToWindow(NSString *title,
+ 		   didEndSelector: (SEL)didEndSelector
+ 		      contextInfo: (void *)contextInfo
+ {
+-  [self _setupPanel];
++  [self _setupPanelUnlessLaidOut];
+   _modalDelegate = delegate;
+   _didEndSelector = didEndSelector;
+   [NSApp beginSheet: _window
+@@ -2110,7 +2410,7 @@ NSRunAlertPanelRelativeToWindow(NSString *title,
+ - (void) beginSheetModalForWindow:(NSWindow *)sheet
+                 completionHandler:(GSNSWindowDidEndSheetCallbackBlock)handler
+ {
+-  [self _setupPanel];
++  [self _setupPanelUnlessLaidOut];
+   [sheet beginSheet: _window
+   completionHandler: handler];
+   DESTROY(_window);
