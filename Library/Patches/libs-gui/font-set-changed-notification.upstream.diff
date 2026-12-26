@@ -1,0 +1,109 @@
+diff --git a/Headers/AppKit/NSFontManager.h b/Headers/AppKit/NSFontManager.h
+index 6290d97d2..9a5cfe5f5 100644
+--- a/Headers/AppKit/NSFontManager.h
++++ b/Headers/AppKit/NSFontManager.h
+@@ -234,4 +234,6 @@ APPKIT_EXPORT_CLASS
+ // Notifications
+ APPKIT_EXPORT NSString * const GSFontManagerAvailableFontsDidChangeNotification;
+ 
++APPKIT_EXPORT NSString * const NSFontSetChangedNotification;
++
+ #endif // _GNUstep_H_NSFontManager
+diff --git a/Source/NSFontManager.m b/Source/NSFontManager.m
+index dd6ace1c6..17ed34aef 100644
+--- a/Source/NSFontManager.m
++++ b/Source/NSFontManager.m
+@@ -45,6 +45,7 @@
+ 
+ /* Notification names */
+ NSString * const GSFontManagerAvailableFontsDidChangeNotification = @"GSFontManagerAvailableFontsDidChangeNotification";
++NSString * const NSFontSetChangedNotification = @"NSFontSetChangedNotification";
+ 
+ /*
+  * Class variables
+@@ -166,6 +167,8 @@ static Class         fontPanelClass = Nil;
+   // Post notification that available fonts have changed
+   [[NSNotificationCenter defaultCenter] postNotificationName: GSFontManagerAvailableFontsDidChangeNotification
+ 						       object: self];
++  [[NSNotificationCenter defaultCenter] postNotificationName: NSFontSetChangedNotification
++						       object: self];
+ }
+ 
+ /**
+diff --git a/Tests/gui/NSFontManager/fontSetChanged.m b/Tests/gui/NSFontManager/fontSetChanged.m
+new file mode 100644
+index 000000000..a152d1285
+--- /dev/null
++++ b/Tests/gui/NSFontManager/fontSetChanged.m
+@@ -0,0 +1,71 @@
++#include "Testing.h"
++
++#include <Foundation/NSAutoreleasePool.h>
++#include <Foundation/NSException.h>
++#include <Foundation/NSNotification.h>
++#include <AppKit/NSApplication.h>
++#include <AppKit/NSFontManager.h>
++
++@interface SetObserver : NSObject
++{
++@public
++  int count;
++  id sender;
++}
++- (void) fontSetChanged: (NSNotification *)notification;
++@end
++
++@implementation SetObserver
++- (void) fontSetChanged: (NSNotification *)notification
++{
++  count++;
++  sender = [notification object];
++}
++@end
++
++int
++main(int argc, char **argv)
++{
++  NSAutoreleasePool *pool = [NSAutoreleasePool new];
++  SetObserver *observer = [SetObserver new];
++  NSFontManager *fm = nil;
++
++  START_SET("NSFontSetChangedNotification")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException]
++      || [[localException name] isEqualToString: @"NSWindowServerCommunicationException"])
++      SKIP("It looks like the GNUstep backend is not available")
++  NS_ENDHANDLER
++
++  NS_DURING
++    fm = [NSFontManager sharedFontManager];
++  NS_HANDLER
++    SKIP("No font backend available for the font manager")
++  NS_ENDHANDLER
++
++  PASS([NSFontSetChangedNotification isEqualToString: @"NSFontSetChangedNotification"],
++    "the notification has the name Cocoa uses");
++
++  [[NSNotificationCenter defaultCenter]
++    addObserver: observer
++       selector: @selector(fontSetChanged:)
++           name: NSFontSetChangedNotification
++         object: nil];
++
++  [fm refreshAvailableFonts];
++
++  PASS(observer->count == 1,
++    "refreshing the available fonts posts NSFontSetChangedNotification");
++  PASS(observer->sender == fm,
++    "the font manager is the object of the notification");
++
++  END_SET("NSFontSetChangedNotification")
++
++  [[NSNotificationCenter defaultCenter] removeObserver: observer];
++  [observer release];
++  [pool release];
++  return 0;
++}
