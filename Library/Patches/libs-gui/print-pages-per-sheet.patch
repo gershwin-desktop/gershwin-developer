@@ -1,5 +1,5 @@
---- a/Source/NSPrintOperation.m	2026-12-13 12:16:01.618776772 +0000
-+++ b/Source/NSPrintOperation.m	2026-12-13 12:16:11.514199083 +0000
+--- a/Source/NSPrintOperation.m
++++ b/Source/NSPrintOperation.m
 @@ -72,12 +72,11 @@
   * dimension. This pre-calculated value may not be accurate, as the view may 
   * adjust the rect for each printed page.
@@ -18,7 +18,7 @@
   */
  /* Local pagination variables needed while printing */
  typedef struct _page_info_t {
-@@ -93,6 +92,9 @@
+@@ -93,6 +92,9 @@ typedef struct _page_info_t {
    double printScale;         /* User specified scaling */
    double nupScale;           /* Scale required to fit nup pages on the sheet */
    int    nup;                /* Number of pages to print on a sheet */
@@ -28,14 +28,23 @@
    double lastWidth, lastHeight; /* max. values of last printed page (scaled) */
    NSPrintingOrientation orient;
    int    pageDirection;      /* NSPrintPageDirection */
-@@ -832,29 +834,62 @@
+@@ -803,8 +805,6 @@ scaleRect(NSRect rect, double scale)
+   /* Save this for the view to look at */
+   [dict setObject: [NSValue valueWithRect: info->paperBounds]
+             forKey: @"NSPrintPaperBounds"];
+-  [dict setObject: [NSValue valueWithRect: info->sheetBounds]
+-            forKey: @"NSPrintSheetBounds"];
+ 
+    /* Scale bounds by the user specified scaling */
+   info->scaledBounds = scaleRect(_rect, info->printScale);
+@@ -832,31 +832,71 @@ scaleRect(NSRect rect, double scale)
      }
  
    /*
 -   * Calculate nup. If nup is an odd multiple of two, secretly change the
 -   * page orientation to it's complement to make pages fit better.
 +   * Calculate nup: the grid of columns and rows, and whether the sheet is
-+   * turned against the pages, that shows the pages largest.  The pages
++   * turned against the pages, that shows the pages largest. The pages
 +   * stay upright on the sheet; a turned sheet is printed in the other
 +   * orientation, so that two pages on portrait paper sit side by side on
 +   * the sheet turned to landscape.
@@ -85,7 +94,9 @@
 +              double scale;
 +
 +              if (columns * rows != info->nup)
-+                continue;
++                {
++                  continue;
++                }
 +              scale = MIN(sheet.width / columns / page.width,
 +                          sheet.height / rows / page.height);
 +              /* Ties keep the sheet as it is and the fewer columns. */
@@ -110,8 +121,15 @@
 +        }
      }
  
++  /* Only now are the sheet bounds final: beginDocument writes them as the
++     bounding box of the document, which has to enclose every page. */
++  [dict setObject: [NSValue valueWithRect: info->sheetBounds]
++            forKey: @"NSPrintSheetBounds"];
++
    if ([[dict objectForKey: NSPrintPageDirection] isEqual: @"Columns"])
-@@ -1100,11 +1135,11 @@
+     info->pageDirection = 1;
+   else
+@@ -1100,11 +1140,11 @@ scaleRect(NSRect rect, double scale)
  
    /* Setup/reset for next time */
    [dict setObject: NSNUMBER(info.last) forKey: NSPrintLastPage];
@@ -125,7 +143,7 @@
      }
  }
  
-@@ -1133,7 +1168,8 @@
+@@ -1133,7 +1173,8 @@ scaleRect(NSRect rect, double scale)
        NSString *label;
        NSRect boundsForPage = info.sheetBounds;
  
@@ -135,7 +153,7 @@
  	{
  	  boundsForPage = pageRect;
  	}
-@@ -1153,10 +1189,6 @@
+@@ -1153,10 +1194,6 @@ scaleRect(NSRect rect, double scale)
            DPStranslate(ctxt, 0, -info.paperSize.height);
          }
        
@@ -146,12 +164,12 @@
        /* End page setup for multi page */
        if (info.nup != 1)
          {
-@@ -1165,6 +1197,31 @@
+@@ -1165,6 +1202,31 @@ scaleRect(NSRect rect, double scale)
          }
      }
  
 +  /* Place the page in its cell of the sheet, left to right from the
-+     top row, scaled down and centered.  Everything of the page, its
++     top row, scaled down and centered. Everything of the page, its
 +     border too, is drawn in that cell. */
 +  if (info.nup != 1)
 +    {
@@ -178,7 +196,7 @@
    scale = info.pageScale * info.printScale;
    location = [self locationOfPrintRect: scaleRect(pageRect, scale)];
  
-@@ -1220,6 +1277,12 @@
+@@ -1220,6 +1282,12 @@ scaleRect(NSRect rect, double scale)
    DPSgsave(ctxt);
    [self drawPageBorderWithSize: info.paperBounds.size];
    [self endPage];
@@ -191,9 +209,9 @@
  
    /* End a physical page */
    if (numberOnSheet == info.nup - 1)
---- a/Source/NSView.m	2026-12-13 12:16:01.618808939 +0000
-+++ b/Source/NSView.m	2026-12-13 12:16:01.620203048 +0000
-@@ -4555,20 +4555,12 @@
+--- a/Source/NSView.m
++++ b/Source/NSView.m
+@@ -4517,20 +4517,12 @@ static NSView* findByTag(NSView *view, N
  
  - (void) endPage
  {
@@ -214,7 +232,7 @@
    // [self unlockFocus];
  }
  
-@@ -4669,60 +4661,11 @@
+@@ -4631,60 +4623,11 @@ static NSView* findByTag(NSView *view, N
  - (void) beginPageInRect: (NSRect)aRect 
               atPlacement: (NSPoint)location
  {
