@@ -1,8 +1,8 @@
 diff --git a/Source/NSOpenPanel.m b/Source/NSOpenPanel.m
-index 1b5d0848c..6681eb0fc 100644
+index 1b5d084..b0e6932 100644
 --- a/Source/NSOpenPanel.m
 +++ b/Source/NSOpenPanel.m
-@@ -619,11 +619,23 @@ static NSOpenPanel *_gs_gui_open_panel = nil;
+@@ -619,11 +619,45 @@ static NSOpenPanel *_gs_gui_open_panel = nil;
    s = [[[aNotification userInfo] objectForKey: @"NSFieldEditor"] string];
  
    /*
@@ -14,17 +14,39 @@ index 1b5d0848c..6681eb0fc 100644
    if ([s isAbsolutePath] == YES)
      {
 -      [self setDirectory: s];
-+      BOOL isDir;
-+      NSString *dir = s;
++      NSFileManager *fm = [NSFileManager defaultManager];
++      NSString *dir = [s stringByExpandingTildeInPath];
++      NSString *name = @"";
++      BOOL isDir = NO;
 +
-+      if (![[NSFileManager defaultManager] fileExistsAtPath: s
-+                                               isDirectory: &isDir]
-+          || !isDir)
-+        dir = [s stringByDeletingLastPathComponent];
-+      /* Reloading the browser at every key typed would drop the selection. */
-+      if (![[dir stringByStandardizingPath] isEqualToString: _directory])
-+        [self setDirectory: dir];
-+      s = (dir == s) ? @"" : [s lastPathComponent];
++      if ((![fm fileExistsAtPath: dir isDirectory: &isDir] || !isDir)
++          && ![s hasSuffix: @"/"])
++        {
++          name = [dir lastPathComponent];
++          dir = [dir stringByDeletingLastPathComponent];
++        }
++      dir = [dir stringByStandardizingPath];
++      isDir = NO;
++      /* Ask the browser, as _directory is not updated while browsing.
++         Reloading it at every key typed would drop the selection. */
++      if ([fm fileExistsAtPath: dir isDirectory: &isDir] && isDir
++          && ![pathToColumn(_browser, [_browser lastColumn])
++                isEqualToString: dir])
++        {
++          [self setDirectory: dir];
++        }
++      /* The browser cannot show e.g. a hidden folder.  Matching the name in
++         whatever it shows instead would choose a file from another folder. */
++      if (!isDir
++          || ![pathToColumn(_browser, [_browser lastColumn])
++                isEqualToString: dir])
++        {
++          matrix = [_browser matrixInColumn: [_browser lastColumn]];
++          [matrix deselectAllCells];
++          [_okButton setEnabled: NO];
++          return;
++        }
++      s = name;
      }
  
    sLength = [s length];
