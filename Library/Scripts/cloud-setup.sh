@@ -57,7 +57,9 @@ for m in proc sys dev dev/pts; do
   if ! mountpoint -q "$ROOT/$m"; then
     case $m in
       proc) mount -t proc proc "$ROOT/proc" ;;
-      *) mount --rbind "/$m" "$ROOT/$m" ;;
+      # Where mounts are shared, as systemd makes them, unmounting the copy
+      # below would unmount the original as well ("target is busy").
+      *) mount --rbind "/$m" "$ROOT/$m" && mount --make-rslave "$ROOT/$m" ;;
     esac
   fi
 done

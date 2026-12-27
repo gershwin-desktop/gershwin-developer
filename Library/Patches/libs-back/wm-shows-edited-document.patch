@@ -1,0 +1,35 @@
+diff --git a/Headers/x11/XGGeneric.h b/Headers/x11/XGGeneric.h
+--- a/Headers/x11/XGGeneric.h
++++ b/Headers/x11/XGGeneric.h
+@@ -112,7 +112,8 @@
+   "_GNUSTEP_TITLEBAR_STATE",
+   "_GNUSTEP_FRAME_OFFSETS",
+   "WM_IGNORE_FOCUS_EVENTS",
+-  "_GNUSTEP_WM_ZOOM_WINDOW"
++  "_GNUSTEP_WM_ZOOM_WINDOW",
++  "_GNUSTEP_WM_DOCUMENT_EDITED"
+  };
+ 
+ /*
+@@ -189,6 +190,7 @@
+ #define _GNUSTEP_FRAME_OFFSETS_ATOM            atoms[68]
+ #define WM_IGNORE_FOCUS_EVENTS_ATOM            atoms[69]
+ #define _GNUSTEP_WM_ZOOM_WINDOW_ATOM           atoms[70]
++#define _GNUSTEP_WM_DOCUMENT_EDITED_ATOM       atoms[71]
+ 
+ /*
+  * Frame offsets for window inside parent decoration window.
+diff --git a/Source/x11/XGServerWindow.m b/Source/x11/XGServerWindow.m
+--- a/Source/x11/XGServerWindow.m
++++ b/Source/x11/XGServerWindow.m
+@@ -2660,7 +2660,9 @@
+ 
+       if (handlesWindowDecorations && (generic.wm & XGWM_WINDOWMAKER) == 0 &&
+ 	  (window->win_attrs.flags & GSExtraFlagsAttr) &&
+-	  (window->win_attrs.extra_flags & GSDocumentEditedFlag))
++	  (window->win_attrs.extra_flags & GSDocumentEditedFlag) &&
++	  /* It reads the flag from _GNUSTEP_WM_ATTR and shows it itself.  */
++	  ![self _checkWMSupports: generic._GNUSTEP_WM_DOCUMENT_EDITED_ATOM])
+         {
+ 	  window_title = [@"*" stringByAppendingString: window_title];
+ 	}
