@@ -45,6 +45,9 @@ rm "$WORK/$iso_name"
 unsquashfs -q -n -d "$ROOT" "$WORK/filesystem.squashfs"
 rm -rf "$WORK"
 echo "$iso_name" > "$ROOT/.gershwin-iso"
+# The live system also installs from its own medium, which is not there; apt-get
+# update would fail for it.
+sed -i '\|file:/run/live/medium|d' "$ROOT/etc/apt/sources.list"
 
 cat > /usr/local/bin/gershwin <<'EOF'
 #!/bin/bash
