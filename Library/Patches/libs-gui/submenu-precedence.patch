@@ -1,7 +1,7 @@
 diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
 --- a/Source/NSMenuView.m
 +++ b/Source/NSMenuView.m
-@@ -1507,6 +1507,28 @@
+@@ -1531,6 +1531,28 @@
  #define MOVE_THRESHOLD_DELTA 2.0
  #define DELAY_MULTIPLIER     10
  
@@ -30,7 +30,7 @@ diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
  - (BOOL) _executeItemAtIndex: (int)indexOfActionToExecute
  	       removeSubmenu: (BOOL)subMenusNeedRemoving
  {
-@@ -1659,6 +1681,11 @@
+@@ -1683,6 +1705,11 @@
            location = [_window mouseLocationOutsideOfEventStream];
            index = [self indexOfItemAtPoint: 
              [self convertPoint: location fromView: nil]];
@@ -42,19 +42,27 @@ diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
  
            if (event == original)
              {
-@@ -1714,7 +1741,6 @@
+@@ -1738,23 +1765,51 @@
            if (index == -1)
              {
                NSPoint locationInScreenCoordinates;
 -              NSWindow *windowUnderMouse;
                NSMenu *candidateMenu;
++              BOOL mouseInOwnWindow;
  
                subMenusNeedRemoving = NO;
-@@ -1723,7 +1749,27 @@
+ 
+               locationInScreenCoordinates
                  = [_window convertBaseToScreen: location];
  
-               /*
--               * 3a - Check if moved into one of the ancestor menus.
++              /* The border of a submenu holds no item but can cover one of
++               * the menu below.  That menu would hand the pointer straight
++               * back here, and the two would call each other until the stack
++               * overflows, so the topmost menu keeps it. */
++              mouseInOwnWindow = NSMouseInRect (locationInScreenCoordinates,
++                [_window frame], NO);
++
++              /*
 +               * 3a - Check if we enter an attached submenu.  This comes
 +               *      before the ancestor menus, which a submenu may cover.
 +               */
@@ -74,12 +82,22 @@ diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
 +                  return subMenuResult;
 +                }
 +
-+              /*
+               /*
+-               * 3a - Check if moved into one of the ancestor menus.
 +               * 3b - Check if moved into one of the ancestor menus.
                 *      This is tricky, there are a few possibilities:
                 *          We are a transient attached menu of a
                 *          non-transient menu
-@@ -1764,26 +1810,6 @@
+                *          We are a non-transient attached menu
+                *          We are a root: isTornOff of AppMenu
+                */
+-              candidateMenu = [_attachedMenu supermenu];
++              candidateMenu
++                = mouseInOwnWindow ? nil : [_attachedMenu supermenu];
+               while (candidateMenu  
+                 && !NSMouseInRect (locationInScreenCoordinates, 
+                   [[candidateMenu window] frame], NO) // not found yet
+@@ -1788,29 +1843,9 @@
                    return candidateMenuResult;
                  }
  
@@ -105,7 +123,11 @@ diff --git a/Source/NSMenuView.m b/Source/NSMenuView.m
 -	      
  	      /* We track the menu correctly when this is located
  		in a window */
- 	      if (mainWindowMenuView != nil)
+-	      if (mainWindowMenuView != nil)
++	      if (mainWindowMenuView != nil && !mouseInOwnWindow)
+ 		{
+                   // If the user moves the mouse into the main window
+                   // horizontal menu, start tracking again.
 diff --git a/Tests/gui/NSMenuView/submenuPrecedence.m b/Tests/gui/NSMenuView/submenuPrecedence.m
 new file mode 100644
 index 000000000..ade3035ef
