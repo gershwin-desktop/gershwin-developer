@@ -1,0 +1,276 @@
+diff --git a/Source/NSTableColumn.m b/Source/NSTableColumn.m
+index 5138027a0..7da85b808 100644
+--- a/Source/NSTableColumn.m
++++ b/Source/NSTableColumn.m
+@@ -63,6 +63,8 @@
+ */  
+ 
+ #import <Foundation/NSDictionary.h>
++#import <Foundation/NSLock.h>
++#import <Foundation/NSMapTable.h>
+ #import <Foundation/NSKeyValueCoding.h>
+ #import <Foundation/NSNotification.h>
+ #import <Foundation/NSValue.h>
+@@ -79,6 +81,50 @@
+ @end
+ 
+ 
++enum
++{
++  GSColumnWidth,
++  GSColumnMinWidth,
++  GSColumnMaxWidth,
++  GSColumnWidthCount
++};
++
++static NSMapTable *exactWidths = NULL;
++static NSLock *exactWidthsLock = nil;
++
++static CGFloat
++exactWidth(NSTableColumn *column, int kind, float stored)
++{
++  CGFloat *widths;
++  CGFloat result = stored;
++
++  [exactWidthsLock lock];
++  widths = NSMapGet(exactWidths, column);
++  if (widths != NULL && (float)widths[kind] == stored)
++    {
++      result = widths[kind];
++    }
++  [exactWidthsLock unlock];
++  return result;
++}
++
++static void
++keepExactWidth(NSTableColumn *column, int kind, CGFloat width)
++{
++  CGFloat *widths;
++
++  [exactWidthsLock lock];
++  widths = NSMapGet(exactWidths, column);
++  if (widths == NULL)
++    {
++      widths = NSZoneCalloc(NSDefaultMallocZone(), GSColumnWidthCount,
++                            sizeof(CGFloat));
++      NSMapInsert(exactWidths, column, widths);
++    }
++  widths[kind] = width;
++  [exactWidthsLock unlock];
++}
++
+ /**
+   <p>
+   NSTableColumn objects represent columns in NSTableViews.  
+@@ -96,6 +142,9 @@
+   if (self == [NSTableColumn class])
+     {
+       [self setVersion: 4];
++      exactWidths = NSCreateMapTable(NSNonOwnedPointerMapKeyCallBacks,
++                                     NSOwnedPointerMapValueCallBacks, 0);
++      exactWidthsLock = [NSLock new];
+       [self exposeBinding: NSValueBinding];
+       [self exposeBinding: NSEnabledBinding];
+       [self exposeBinding: NSEditableBinding];
+@@ -145,6 +194,9 @@
+ 
+ - (void) dealloc
+ {
++  [exactWidthsLock lock];
++  NSMapRemove(exactWidths, self);
++  [exactWidthsLock unlock];
+   // Remove all key value bindings for this view.
+   [GSKeyValueBinding unbindAllForObject: self];
+ 
+@@ -217,17 +269,26 @@
+   table view.  */
+ - (void) setWidth: (CGFloat)newWidth
+ {
+-  CGFloat oldWidth = _width;
++  CGFloat oldWidth = exactWidth(self, GSColumnWidth, _width);
++  CGFloat minWidth = exactWidth(self, GSColumnMinWidth, _min_width);
++  CGFloat maxWidth = exactWidth(self, GSColumnMaxWidth, _max_width);
+ 
+-  if (newWidth > _max_width)
+-    newWidth = _max_width;
+-  else if (newWidth < _min_width)
+-    newWidth = _min_width;
++  if (newWidth > maxWidth)
++    {
++      newWidth = maxWidth;
++    }
++  else if (newWidth < minWidth)
++    {
++      newWidth = minWidth;
++    }
+ 
+-  if (_width == newWidth)
+-    return;
++  if (oldWidth == newWidth)
++    {
++      return;
++    }
+   
+   _width = newWidth;
++  keepExactWidth(self, GSColumnWidth, newWidth);
+   
+   if (_tableView)
+     {
+@@ -248,7 +309,7 @@
+     default width is 100. */
+ - (CGFloat) width
+ {
+-  return _width;
++  return exactWidth(self, GSColumnWidth, _width);
+ }
+ 
+ /**
+@@ -258,8 +319,11 @@
+ - (void) setMinWidth: (CGFloat)minWidth
+ {
+   _min_width = minWidth;
+-  if (_width < _min_width)
+-    [self setWidth: _min_width];
++  keepExactWidth(self, GSColumnMinWidth, minWidth);
++  if (exactWidth(self, GSColumnWidth, _width) < minWidth)
++    {
++      [self setWidth: minWidth];
++    }
+ }
+ 
+ /**
+@@ -268,7 +332,7 @@
+   10.  */
+ - (CGFloat) minWidth
+ {
+-  return _min_width;
++  return exactWidth(self, GSColumnMinWidth, _min_width);
+ }
+ 
+ /**
+@@ -278,8 +342,11 @@
+ - (void) setMaxWidth: (CGFloat)maxWidth
+ {
+   _max_width = maxWidth;
+-  if (_width > _max_width)
+-    [self setWidth: _max_width];
++  keepExactWidth(self, GSColumnMaxWidth, maxWidth);
++  if (exactWidth(self, GSColumnWidth, _width) > maxWidth)
++    {
++      [self setWidth: maxWidth];
++    }
+ }
+ 
+ /**
+@@ -288,7 +355,7 @@
+   100000.  */
+ - (CGFloat) maxWidth
+ {
+-  return _max_width;
++  return exactWidth(self, GSColumnMaxWidth, _max_width);
+ }
+ 
+ /**
+@@ -345,11 +412,17 @@ it resizes. */
+ 
+   new_width = [_headerCell cellSize].width;
+ 
+-  if (new_width > _max_width)
+-    _max_width = new_width;
++  if (new_width > exactWidth(self, GSColumnMaxWidth, _max_width))
++    {
++      _max_width = new_width;
++      keepExactWidth(self, GSColumnMaxWidth, new_width);
++    }
+ 
+-  if (new_width < _min_width)
+-    _min_width = new_width;
++  if (new_width < exactWidth(self, GSColumnMinWidth, _min_width))
++    {
++      _min_width = new_width;
++      keepExactWidth(self, GSColumnMinWidth, new_width);
++    }
+   
+   // For easier subclassing we dont do it directly
+   [self setWidth: new_width];
+diff --git a/Tests/gui/NSTableColumn/width.m b/Tests/gui/NSTableColumn/width.m
+new file mode 100644
+index 000000000..ad6c08493
+--- /dev/null
++++ b/Tests/gui/NSTableColumn/width.m
+@@ -0,0 +1,75 @@
++#include "Testing.h"
++
++#include <Foundation/NSAutoreleasePool.h>
++#include <Foundation/NSArchiver.h>
++#include <Foundation/NSData.h>
++
++#include <AppKit/NSApplication.h>
++#include <AppKit/NSTableColumn.h>
++
++@interface DirectColumn : NSTableColumn
++- (void) storeWidth: (float)width;
++@end
++
++@implementation DirectColumn
++- (void) storeWidth: (float)width
++{
++  _width = width;
++}
++@end
++
++int
++main(int argc, char **argv)
++{
++  NSTableColumn *col;
++  NSTableColumn *copy;
++  NSData *data;
++  CGFloat width = 123.456789;
++
++  START_SET("NSTableColumn width")
++
++  NS_DURING
++  {
++    [NSApplication sharedApplication];
++  }
++  NS_HANDLER
++  {
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException])
++      SKIP("It looks like GNUstep backend is not yet installed")
++  }
++  NS_ENDHANDLER
++
++  col = AUTORELEASE([[NSTableColumn alloc] initWithIdentifier: @"col"]);
++  [col setMaxWidth: 1000.0];
++  [col setMinWidth: 1.0];
++
++  [col setWidth: width];
++  PASS([col width] == width, "-setWidth: keeps the width it was given");
++
++  [col setMinWidth: width];
++  PASS([col minWidth] == width, "-setMinWidth: keeps the width it was given");
++
++  [col setMaxWidth: width];
++  PASS([col maxWidth] == width, "-setMaxWidth: keeps the width it was given");
++
++  [(DirectColumn *)(col = AUTORELEASE([[DirectColumn alloc]
++    initWithIdentifier: @"col"])) setWidth: width];
++  [(DirectColumn *)col storeWidth: 42.0];
++  PASS([col width] == 42.0, "a width a subclass stores itself is returned");
++
++  /* The archive format stays as it was, so a column still reads back the
++     width an earlier version wrote. */
++  col = AUTORELEASE([[NSTableColumn alloc] initWithIdentifier: @"col"]);
++  [col setMinWidth: 8.0];
++  [col setMaxWidth: 512.0];
++  [col setWidth: 123.5];
++  data = [NSArchiver archivedDataWithRootObject: col];
++  copy = [NSUnarchiver unarchiveObjectWithData: data];
++  PASS([copy width] == 123.5, "a column carries its width through an archive");
++  PASS([copy minWidth] == 8.0 && [copy maxWidth] == 512.0,
++       "a column carries its width limits through an archive");
++
++  END_SET("NSTableColumn width")
++
++  return 0;
++}

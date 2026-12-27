@@ -1,80 +1,198 @@
-diff --git a/Headers/AppKit/NSTableColumn.h b/Headers/AppKit/NSTableColumn.h
-index a3c149e14..a66e10970 100644
---- a/Headers/AppKit/NSTableColumn.h
-+++ b/Headers/AppKit/NSTableColumn.h
-@@ -62,9 +62,9 @@ APPKIT_EXPORT_CLASS
- {
-   id _identifier;
-   NSTableView *_tableView;
--  float _width;
--  float _min_width;
--  float _max_width;
-+  CGFloat _width;
-+  CGFloat _min_width;
-+  CGFloat _max_width;
-   NSUInteger _resizing_mask;
-   BOOL _is_resizable;
-   BOOL _is_editable;
 diff --git a/Source/NSTableColumn.m b/Source/NSTableColumn.m
-index 5e8418e09..350c2a629 100644
+index 508a8b5f4..115e1622d 100644
 --- a/Source/NSTableColumn.m
 +++ b/Source/NSTableColumn.m
-@@ -508,9 +508,13 @@ to YES. */
-     {
-       [aCoder encodeObject: _identifier];
-       
--      [aCoder encodeValueOfObjCType: @encode(float) at: &_width];
--      [aCoder encodeValueOfObjCType: @encode(float) at: &_min_width];
--      [aCoder encodeValueOfObjCType: @encode(float) at: &_max_width];
-+      float width = _width;
-+      float minWidth = _min_width;
-+      float maxWidth = _max_width;
+@@ -63,6 +63,8 @@
+ */  
+ 
+ #import <Foundation/NSDictionary.h>
++#import <Foundation/NSLock.h>
++#import <Foundation/NSMapTable.h>
+ #import <Foundation/NSKeyValueCoding.h>
+ #import <Foundation/NSNotification.h>
+ #import <Foundation/NSValue.h>
+@@ -78,6 +80,53 @@
+ @end
+ 
+ 
++/* A CGFloat width does not fit the float ivars, and changing or adding ivars
++   breaks already built subclasses, so the exact values live outside the
++   object.  The ivar wins if a subclass has written it directly.  */
++enum
++{
++  GSColumnWidth,
++  GSColumnMinWidth,
++  GSColumnMaxWidth,
++  GSColumnWidthCount
++};
 +
-+      [aCoder encodeValueOfObjCType: @encode(float) at: &width];
-+      [aCoder encodeValueOfObjCType: @encode(float) at: &minWidth];
-+      [aCoder encodeValueOfObjCType: @encode(float) at: &maxWidth];
-       [aCoder encodeValueOfObjCType: @encode(BOOL) at: &_is_resizable];
-       [aCoder encodeValueOfObjCType: @encode(BOOL) at: &_is_editable];
-       
-@@ -596,6 +600,9 @@ to YES. */
++static NSMapTable *exactWidths = NULL;
++static NSLock *exactWidthsLock = nil;
++
++static CGFloat
++exactWidth(NSTableColumn *column, int kind, float stored)
++{
++  CGFloat *widths;
++  CGFloat result = stored;
++
++  [exactWidthsLock lock];
++  widths = NSMapGet(exactWidths, column);
++  if (widths != NULL && (float)widths[kind] == stored)
++    {
++      result = widths[kind];
++    }
++  [exactWidthsLock unlock];
++  return result;
++}
++
++static void
++keepExactWidth(NSTableColumn *column, int kind, CGFloat width)
++{
++  CGFloat *widths;
++
++  [exactWidthsLock lock];
++  widths = NSMapGet(exactWidths, column);
++  if (widths == NULL)
++    {
++      widths = NSZoneCalloc(NSDefaultMallocZone(), GSColumnWidthCount,
++                            sizeof(CGFloat));
++      NSMapInsert(exactWidths, column, widths);
++    }
++  widths[kind] = width;
++  [exactWidthsLock unlock];
++}
++
+ /**
+   <p>
+   NSTableColumn objects represent columns in NSTableViews.  
+@@ -95,6 +144,9 @@
+   if (self == [NSTableColumn class])
      {
-       int version = [aDecoder versionForClassName: 
- 				  @"NSTableColumn"];
-+      float width;
-+      float minWidth;
-+      float maxWidth;
-       
-       self = [super init];
-       if (!self)
-@@ -604,9 +611,12 @@ to YES. */
-       if (version >= 2)
-         {
-           _identifier = RETAIN([aDecoder decodeObject]);
--          [aDecoder decodeValueOfObjCType: @encode(float) at: &_width];
--          [aDecoder decodeValueOfObjCType: @encode(float) at: &_min_width];
--          [aDecoder decodeValueOfObjCType: @encode(float) at: &_max_width];
-+          [aDecoder decodeValueOfObjCType: @encode(float) at: &width];
-+          [aDecoder decodeValueOfObjCType: @encode(float) at: &minWidth];
-+          [aDecoder decodeValueOfObjCType: @encode(float) at: &maxWidth];
-+          _width = width;
-+          _min_width = minWidth;
-+          _max_width = maxWidth;
-           [aDecoder decodeValueOfObjCType: @encode(BOOL) at: &_is_resizable];
-           [aDecoder decodeValueOfObjCType: @encode(BOOL) at: &_is_editable];
-           _headerCell = RETAIN([aDecoder decodeObject]);
-@@ -629,9 +639,12 @@ to YES. */
-           _identifier = RETAIN([aDecoder decodeObject]);
-           _headerCell = RETAIN([aDecoder decodeObject]);
-           _dataCell   = RETAIN([aDecoder decodeObject]);
--          [aDecoder decodeValueOfObjCType: @encode(float) at: &_width];
--          [aDecoder decodeValueOfObjCType: @encode(float) at: &_min_width];
--          [aDecoder decodeValueOfObjCType: @encode(float) at: &_max_width];
-+          [aDecoder decodeValueOfObjCType: @encode(float) at: &width];
-+          [aDecoder decodeValueOfObjCType: @encode(float) at: &minWidth];
-+          [aDecoder decodeValueOfObjCType: @encode(float) at: &maxWidth];
-+          _width = width;
-+          _min_width = minWidth;
-+          _max_width = maxWidth;
-           [aDecoder decodeValueOfObjCType: @encode(BOOL) at: &_is_resizable];
-           [aDecoder decodeValueOfObjCType: @encode(BOOL) at: &_is_editable];
-         }
+       [self setVersion: 4];
++      exactWidths = NSCreateMapTable(NSNonOwnedPointerMapKeyCallBacks,
++                                     NSOwnedPointerMapValueCallBacks, 0);
++      exactWidthsLock = [NSLock new];
+       [self exposeBinding: NSValueBinding];
+       [self exposeBinding: NSEnabledBinding];
+       [self exposeBinding: NSEditableBinding];
+@@ -144,6 +196,9 @@
+ 
+ - (void) dealloc
+ {
++  [exactWidthsLock lock];
++  NSMapRemove(exactWidths, self);
++  [exactWidthsLock unlock];
+   // Remove all key value bindings for this view.
+   [GSKeyValueBinding unbindAllForObject: self];
+ 
+@@ -216,17 +271,26 @@
+   table view.  */
+ - (void) setWidth: (CGFloat)newWidth
+ {
+-  CGFloat oldWidth = _width;
++  CGFloat oldWidth = exactWidth(self, GSColumnWidth, _width);
++  CGFloat minWidth = exactWidth(self, GSColumnMinWidth, _min_width);
++  CGFloat maxWidth = exactWidth(self, GSColumnMaxWidth, _max_width);
+ 
+-  if (newWidth > _max_width)
+-    newWidth = _max_width;
+-  else if (newWidth < _min_width)
+-    newWidth = _min_width;
++  if (newWidth > maxWidth)
++    {
++      newWidth = maxWidth;
++    }
++  else if (newWidth < minWidth)
++    {
++      newWidth = minWidth;
++    }
+ 
+-  if (_width == newWidth)
+-    return;
++  if (oldWidth == newWidth)
++    {
++      return;
++    }
+   
+   _width = newWidth;
++  keepExactWidth(self, GSColumnWidth, newWidth);
+   
+   if (_tableView)
+     {
+@@ -247,7 +311,7 @@
+     default width is 100. */
+ - (CGFloat) width
+ {
+-  return _width;
++  return exactWidth(self, GSColumnWidth, _width);
+ }
+ 
+ /**
+@@ -257,8 +321,11 @@
+ - (void) setMinWidth: (CGFloat)minWidth
+ {
+   _min_width = minWidth;
+-  if (_width < _min_width)
+-    [self setWidth: _min_width];
++  keepExactWidth(self, GSColumnMinWidth, minWidth);
++  if (exactWidth(self, GSColumnWidth, _width) < minWidth)
++    {
++      [self setWidth: minWidth];
++    }
+ }
+ 
+ /**
+@@ -267,7 +334,7 @@
+   10.  */
+ - (CGFloat) minWidth
+ {
+-  return _min_width;
++  return exactWidth(self, GSColumnMinWidth, _min_width);
+ }
+ 
+ /**
+@@ -277,8 +344,11 @@
+ - (void) setMaxWidth: (CGFloat)maxWidth
+ {
+   _max_width = maxWidth;
+-  if (_width > _max_width)
+-    [self setWidth: _max_width];
++  keepExactWidth(self, GSColumnMaxWidth, maxWidth);
++  if (exactWidth(self, GSColumnWidth, _width) > maxWidth)
++    {
++      [self setWidth: maxWidth];
++    }
+ }
+ 
+ /**
+@@ -287,7 +357,7 @@
+   100000.  */
+ - (CGFloat) maxWidth
+ {
+-  return _max_width;
++  return exactWidth(self, GSColumnMaxWidth, _max_width);
+ }
+ 
+ /**
+@@ -344,11 +414,17 @@ it resizes. */
+ 
+   new_width = [_headerCell cellSize].width;
+ 
+-  if (new_width > _max_width)
+-    _max_width = new_width;
++  if (new_width > exactWidth(self, GSColumnMaxWidth, _max_width))
++    {
++      _max_width = new_width;
++      keepExactWidth(self, GSColumnMaxWidth, new_width);
++    }
+ 
+-  if (new_width < _min_width)
+-    _min_width = new_width;
++  if (new_width < exactWidth(self, GSColumnMinWidth, _min_width))
++    {
++      _min_width = new_width;
++      keepExactWidth(self, GSColumnMinWidth, new_width);
++    }
+   
+   // For easier subclassing we dont do it directly
+   [self setWidth: new_width];
