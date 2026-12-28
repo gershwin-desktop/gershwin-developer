@@ -1,0 +1,5 @@
+# mimeinfo.cache - what update-desktop-database writes for probe.desktop.
+# GIO and the portal list "registered" apps from this file only; if it is
+# older than a desktop entry, that entry is missing ("no applications").
+[MIME Cache]
+x-scheme-handler/probe=probe.desktop;

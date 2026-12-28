@@ -1,0 +1,17 @@
+#!/bin/busybox sh
+# Boots the host's own root file system read-only (9p) under a tmpfs overlay,
+# so the guest runs exactly the host's Xorg, GNUstep and worktree builds.
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+for m in netfs 9pnet 9pnet_virtio 9p overlay; do insmod /m/$m.ko || echo "insmod $m failed"; done
+mount -t 9p -o trans=virtio,version=9p2000.L,ro,msize=524288,cache=loose hostroot /lower || { echo "no hostroot"; sh; }
+mount -t tmpfs tmpfs /upper
+mkdir -p /upper/u /upper/w
+mount -t overlay overlay -o lowerdir=/lower,upperdir=/upper/u,workdir=/upper/w /new || { echo "overlay failed"; sh; }
+mkdir -p /new/mnt/ev
+mount -t 9p -o trans=virtio,version=9p2000.L,msize=524288 evidence /new/mnt/ev || echo "no evidence share"
+umount /proc /sys
+mount --move /dev /new/dev
+exec switch_root /new /bin/sh /mnt/ev/guest.sh

@@ -1,0 +1,10 @@
+# probe.desktop - minimal x-scheme-handler entry for testing URL routing.
+# Copy to <XDG_DATA_HOME>/applications/ of the TEST user (never the real one),
+# point Exec at scripts/url-handler-probe.sh to record what arrives, e.g.
+#   Exec=/path/to/url-handler-probe.sh /path/to/received.txt %u
+# and put the matching mimeinfo.cache next to it (or run update-desktop-database).
+[Desktop Entry]
+Type=Application
+Name=Probe
+Exec=true %u
+MimeType=x-scheme-handler/probe;
