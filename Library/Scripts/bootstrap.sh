@@ -30,6 +30,8 @@ elif [ "$(uname -s)" = "FreeBSD" ]; then
     OS_ID="freebsd"
 elif [ "$(uname -s)" = "OpenBSD" ]; then
     OS_ID="openbsd"
+elif [ "$(uname -s)" = "NetBSD" ]; then
+    OS_ID="netbsd"
 else
     echo "Unsupported or unknown OS."
     exit 1
@@ -142,6 +144,38 @@ case "$OS_ID" in
       for pkg in $missing; do
         pkg_add -I "$pkg" || echo "Warning: could not install $pkg, continuing..."
       done
+    else
+      echo "All required packages are already installed."
+    fi
+    ;;
+
+  netbsd)
+    # pkgsrc binary packages. /usr/pkg is not on root's default PATH, and the
+    # package tools live in /usr/sbin (pkg_info) and /usr/pkg/bin (pkgin).
+    PATH="$PATH:/usr/sbin:/usr/pkg/bin:/usr/pkg/sbin"
+    export PATH
+    while IFS= read -r pkg || [ -n "$pkg" ]; do
+      [ -z "$pkg" ] && continue
+      if ! pkg_info -qe "$pkg" 2>/dev/null; then
+        missing="$missing $pkg"
+      fi
+    done < "$REQUIREMENTS_FILE"
+
+    if [ -n "$missing" ]; then
+      echo "Installing:$missing"
+      if command -v pkgin >/dev/null 2>&1; then
+        pkgin -y install $missing
+      else
+        # pkg_add reads PKG_PATH; fall back to the packages built for this
+        # release when the user has not set one.
+        if [ -z "${PKG_PATH:-}" ]; then
+          PKG_PATH="https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/$(uname -p)/$(uname -r | cut -d_ -f1)/All"
+          export PKG_PATH
+        fi
+        for pkg in $missing; do
+          pkg_add "$pkg" || echo "Warning: could not install $pkg, continuing..."
+        done
+      fi
     else
       echo "All required packages are already installed."
     fi

@@ -244,6 +244,60 @@ jobs:
           path: artifacts/Debian/x86_64
           if-no-files-found: error
 
+  build-netbsd-111-amd64:
+    name: NetBSD x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build inside NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: "11.1"
+          usesh: true
+          sync: rsync
+          copyback: true
+          cpu: 4
+          mem: 8192
+          prepare: |
+            PATH=$PATH:/usr/sbin:/usr/pkg/sbin:/usr/pkg/bin
+            export PATH
+            command -v pkgin >/dev/null 2>&1 || /usr/sbin/pkg_add pkgin
+            pkgin -y install git-base tree
+          run: |
+            set -e
+            PATH=$PATH:/sbin:/usr/sbin:/usr/pkg/sbin:/usr/pkg/bin:/usr/X11R7/bin
+            export PATH
+            ./Library/Scripts/bootstrap.sh
+            ./Library/Scripts/checkout.sh
+            gmake install
+            # No UI tests on NetBSD yet.
+            mkdir -p artifacts/NetBSD/11.1/amd64
+            tar -C / -cJf artifacts/NetBSD/11.1/amd64/system.txz System
+            # The pkgsrc packages this /System links against: a consumer (the
+            # live ISO) has to install the same ones.
+            cat /usr/pkg/etc/pkgin/repositories.conf | grep -v '^#' | grep . \
+              > artifacts/NetBSD/11.1/amd64/pkgsrc-repository.txt || true
+            TIMESTAMP=$(date +%y%m%d%H%M%S)
+            find /System -type f \( -perm -0100 -o -perm -0010 -o -perm -0001 \) \
+              -exec ldd {} 2>/dev/null \; 2>/dev/null \
+              | awk '/=>/ {print $3}' | grep '^/usr/pkg/' | sort -u \
+              | xargs -n1 pkg_info -Fe 2>/dev/null | sort -u \
+              > artifacts/NetBSD/11.1/amd64/Gershwin-NetBSD-${TIMESTAMP}.dependencies || true
+            cd artifacts/NetBSD/11.1/amd64
+            tree -h -D -C -H -./ --houtro=/dev/null -T 'Gershwin System for NetBSD 11.1 amd64' ./ > ./index.html || true
+            exit 0
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: gershwin-netbsd-111-amd64
+          path: artifacts/NetBSD/11.1/amd64
+          if-no-files-found: error
+
   build-openbsd-78-amd64:
     name: OpenBSD x86_64
     runs-on: ubuntu-latest

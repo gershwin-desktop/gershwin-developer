@@ -87,6 +87,18 @@ if [ "$(uname -s)" = "OpenBSD" ]; then
   export LIBRARY_PATH="/usr/X11R6/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 fi
 
+# On NetBSD, the packages from pkgsrc live under /usr/pkg and the native X11
+# under /usr/X11R7. clang searches neither, and the run-time linker searches
+# only /usr/lib, so every -L needs its -Wl,-R to be found again at run time.
+if [ "$(uname -s)" = "NetBSD" ]; then
+  export CFLAGS="${CFLAGS:+$CFLAGS }-I/usr/pkg/include -I/usr/X11R7/include"
+  export OBJCFLAGS="${OBJCFLAGS:+$OBJCFLAGS }-I/usr/pkg/include -I/usr/X11R7/include"
+  export CPPFLAGS="${CPPFLAGS:+$CPPFLAGS }-I/usr/pkg/include -I/usr/X11R7/include"
+  export LDFLAGS="${LDFLAGS:+$LDFLAGS }-L/usr/pkg/lib -Wl,-R/usr/pkg/lib -L/usr/X11R7/lib -Wl,-R/usr/X11R7/lib"
+  export LIBRARY_PATH="/usr/pkg/lib:/usr/X11R7/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+  export PKG_CONFIG_PATH="/usr/pkg/lib/pkgconfig:/usr/X11R7/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+fi
+
 # Windows: the build runs in an MSYS2 UCRT64 shell with the mingw-w64 clang
 # toolchain, and /System is a directory inside the MSYS2 root (for the shell
 # and make it is /System; for native programs such as cmake and the compiled
