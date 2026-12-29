@@ -164,7 +164,11 @@ case "$OS_ID" in
     if [ -n "$missing" ]; then
       echo "Installing:$missing"
       if command -v pkgin >/dev/null 2>&1; then
-        pkgin -y install $missing
+        # pkgin reports a failure when any package of the transaction had a
+        # problem, including ones that do not matter here; show its log and
+        # let the check below decide.
+        pkgin -y install $missing ||
+          cat /var/db/pkgin/pkg_install-err.log 2>/dev/null || true
       else
         # pkg_add reads PKG_PATH; fall back to the packages built for this
         # release when the user has not set one.
@@ -175,6 +179,14 @@ case "$OS_ID" in
         for pkg in $missing; do
           pkg_add "$pkg" || echo "Warning: could not install $pkg, continuing..."
         done
+      fi
+      still_missing=""
+      for pkg in $missing; do
+        pkg_info -qe "$pkg" 2>/dev/null || still_missing="$still_missing $pkg"
+      done
+      if [ -n "$still_missing" ]; then
+        echo "Could not install:$still_missing"
+        exit 1
       fi
     else
       echo "All required packages are already installed."
