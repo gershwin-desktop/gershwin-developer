@@ -73,18 +73,25 @@ else
   CMAKE_SYSTEM_FLAG=""
 fi
 
-# On OpenBSD, X11 headers/libs live under /usr/X11R6, which clang does not search
-# by default. Export the flags once here so they apply to every build stage:
+# On OpenBSD, X11 headers/libs live under /usr/X11R6, and on NextBSD under
+# /usr/X11 (the NextBSD-xlibs base package); clang searches neither by default.
+# Export the flags once here so they apply to every build stage:
 #   - CFLAGS/OBJCFLAGS/CPPFLAGS let the compilers (and autoconf configure scripts)
 #     find the X11 headers.
 #   - LDFLAGS and LIBRARY_PATH let the linker find libX11 regardless of how a given
 #     package's makefiles handle link flags.
+X11_PREFIX=""
 if [ "$(uname -s)" = "OpenBSD" ]; then
-  export CFLAGS="${CFLAGS:+$CFLAGS }-I/usr/X11R6/include"
-  export OBJCFLAGS="${OBJCFLAGS:+$OBJCFLAGS }-I/usr/X11R6/include"
-  export CPPFLAGS="${CPPFLAGS:+$CPPFLAGS }-I/usr/X11R6/include"
-  export LDFLAGS="${LDFLAGS:+$LDFLAGS }-L/usr/X11R6/lib"
-  export LIBRARY_PATH="/usr/X11R6/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+  X11_PREFIX="/usr/X11R6"
+elif [ "$NEXTBSD" -eq 1 ]; then
+  X11_PREFIX="/usr/X11"
+fi
+if [ -n "$X11_PREFIX" ]; then
+  export CFLAGS="${CFLAGS:+$CFLAGS }-I$X11_PREFIX/include"
+  export OBJCFLAGS="${OBJCFLAGS:+$OBJCFLAGS }-I$X11_PREFIX/include"
+  export CPPFLAGS="${CPPFLAGS:+$CPPFLAGS }-I$X11_PREFIX/include"
+  export LDFLAGS="${LDFLAGS:+$LDFLAGS }-L$X11_PREFIX/lib"
+  export LIBRARY_PATH="$X11_PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 fi
 
 # Windows: the build runs in an MSYS2 UCRT64 shell with the mingw-w64 clang
