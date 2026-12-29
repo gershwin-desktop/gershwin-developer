@@ -1,0 +1,58 @@
+diff --git a/src/event/event_kevent.c b/src/event/event_kevent.c
+index d6aeee9..3ac8600 100644
+--- a/src/event/event_kevent.c
++++ b/src/event/event_kevent.c
+@@ -2405,6 +2405,25 @@ _dispatch_event_loop_assert_not_owned(dispatch_wlh_t wlh)
+ 
+ #define DISPATCH_KEVENT_TIMEOUT_IDENT_MASK (~0ull << 8)
+ 
++// The kevent flags of a timer.  OpenBSD's NOTE_ABSTIME is a time on the
++// realtime clock, so only the wall clock's deadlines can be absolute there:
++// an uptime or monotonic deadline given as absolute is far in the past for
++// the kernel, the timer fires at once, and it is armed again at once until
++// its time has come, which keeps a core busy.  Those two clocks get the
++// delay instead.
++DISPATCH_ALWAYS_INLINE
++static inline uint32_t
++_dispatch_timer_fflags(uint32_t tidx)
++{
++	uint32_t fflags = _dispatch_timer_index_to_fflags[tidx];
++#if defined(__OpenBSD__)
++	if (DISPATCH_TIMER_CLOCK(tidx) != DISPATCH_CLOCK_WALL) {
++		fflags &= ~(uint32_t)NOTE_ABSOLUTE;
++	}
++#endif
++	return fflags;
++}
++
+ DISPATCH_NOINLINE
+ static void
+ _dispatch_event_loop_timer_program(dispatch_timer_heap_t dth, uint32_t tidx,
+@@ -2421,7 +2440,7 @@ _dispatch_event_loop_timer_program(dispatch_timer_heap_t dth, uint32_t tidx,
+ 		.ident = DISPATCH_KEVENT_TIMEOUT_IDENT_MASK | tidx,
+ 		.filter = EVFILT_TIMER,
+ 		.flags = action | EV_ONESHOT,
+-		.fflags = _dispatch_timer_index_to_fflags[tidx],
++		.fflags = _dispatch_timer_fflags(tidx),
+ 		.data = (int64_t)target,
+ 		.udata = (dispatch_kevent_udata_t)dth,
+ #if DISPATCH_HAVE_TIMER_COALESCING
+@@ -2441,7 +2460,7 @@ _dispatch_event_loop_timer_arm(dispatch_timer_heap_t dth, uint32_t tidx,
+ 		dispatch_timer_delay_s range, dispatch_clock_now_cache_t nows)
+ {
+ 	dispatch_clock_t clock = DISPATCH_TIMER_CLOCK(tidx);
+-	bool use_absolute = (_dispatch_timer_index_to_fflags[tidx] & NOTE_ABSOLUTE);
++	bool use_absolute = (_dispatch_timer_fflags(tidx) & NOTE_ABSOLUTE);
+ 	uint64_t now = 0;
+ 	uint64_t target = range.delay;
+ 	static uint64_t _dispatch_timer_min_delay = 0;
+@@ -2472,9 +2491,6 @@ _dispatch_event_loop_timer_arm(dispatch_timer_heap_t dth, uint32_t tidx,
+ 		if (target < _dispatch_timer_min_delay) {
+ 			target = _dispatch_timer_min_delay;
+ 		}
+-#if defined(__OpenBSD__)
+-		target /= 1000000;
+-#endif
+ 	}
+ 	if (unlikely(_dispatch_timers_force_max_leeway)) {
+ 		target += range.leeway;
