@@ -288,12 +288,12 @@ jobs:
             # part way, still hand out what was installed up to then, so the
             # remaining repositories can be worked on against it. The step
             # after the upload fails the job.
-            # TEMPORARY, until the NetBSD pull requests of gershwin-workspace
+            # TEMPORARY, until the NetBSD pull requests of gershwin-workspace, gershwin-eau-theme
             # and gershwin-components are merged: build their branch. "gmake
             # install" would run checkout.sh again and switch them back, so
             # the install script is called directly. Afterwards this is
             # "gmake install" again.
-            for repo in gershwin-workspace gershwin-components; do
+            for repo in gershwin-workspace gershwin-eau-theme gershwin-components; do
               ( cd "Library/Sources/$repo" &&
                 git fetch --depth 1 origin claude/project-thread-d294h9 &&
                 git checkout -q FETCH_HEAD ) || true
