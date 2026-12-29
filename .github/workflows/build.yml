@@ -288,7 +288,18 @@ jobs:
             # part way, still hand out what was installed up to then, so the
             # remaining repositories can be worked on against it. The step
             # after the upload fails the job.
-            gmake install || touch artifacts/NetBSD/11.1/amd64/BUILD-FAILED
+            # TEMPORARY, until the NetBSD pull requests of gershwin-workspace
+            # and gershwin-components are merged: build their branch. "gmake
+            # install" would run checkout.sh again and switch them back, so
+            # the install script is called directly. Afterwards this is
+            # "gmake install" again.
+            for repo in gershwin-workspace gershwin-components; do
+              ( cd "Library/Sources/$repo" &&
+                git fetch --depth 1 origin claude/project-thread-d294h9 &&
+                git checkout -q FETCH_HEAD ) || true
+            done
+            FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh all ||
+              touch artifacts/NetBSD/11.1/amd64/BUILD-FAILED
             tar -C / -cJf artifacts/NetBSD/11.1/amd64/system.txz System
             # The pkgsrc packages this /System links against: a consumer (the
             # live ISO) has to install the same ones.
