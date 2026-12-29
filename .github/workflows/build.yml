@@ -293,7 +293,7 @@ jobs:
             # install" would run checkout.sh again and switch them back, so
             # the install script is called directly. Afterwards this is
             # "gmake install" again.
-            for repo in gershwin-workspace gershwin-eau-theme gershwin-components; do
+            for repo in gershwin-workspace gershwin-eau-theme gershwin-terminal gershwin-components; do
               ( cd "Library/Sources/$repo" &&
                 git fetch --depth 1 origin claude/project-thread-d294h9 &&
                 git checkout -q FETCH_HEAD ) || true
