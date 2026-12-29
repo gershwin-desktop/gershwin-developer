@@ -19,6 +19,16 @@ detect_platform() {
             MAKE_CMD="gmake"
             NPROC_CMD="sysctl -n hw.ncpu"
             ;;
+        NetBSD)
+            PLATFORM="netbsd"
+            MAKE_CMD="gmake"
+            NPROC_CMD="sysctl -n hw.ncpu"
+            # pkgsrc installs into /usr/pkg and the native X11 is in
+            # /usr/X11R7; neither is on root's default PATH, and sysctl is
+            # in /sbin.
+            PATH="$PATH:/sbin:/usr/sbin:/usr/pkg/bin:/usr/pkg/sbin:/usr/X11R7/bin"
+            export PATH
+            ;;
         NextBSD)
             PLATFORM="nextbsd"
             MAKE_CMD="gmake"
