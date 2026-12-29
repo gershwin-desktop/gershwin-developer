@@ -269,6 +269,15 @@ build_toolsmake() {
     $MAKE_CMD || exit 1
     return
   fi
+  # gnustep-make keeps these LDFLAGS (config.make) and uses them in every
+  # link it does later. NetBSD has X11 in its base system, in a directory
+  # neither the linker nor the run-time linker searches, and gnustep-make's
+  # own NetBSD support only knows /usr/pkg/lib: without the run path a
+  # library that links -lX11 (Workspace's FSNode) cannot be linked against.
+  TOOLSMAKE_LDFLAGS="-L/System/Library/Libraries"
+  if [ "$(uname -s)" = "NetBSD" ]; then
+    TOOLSMAKE_LDFLAGS="$TOOLSMAKE_LDFLAGS -L/usr/X11R7/lib -Wl,-R/usr/X11R7/lib"
+  fi
   # $BUILD_FLAG is --build=<arch>-nextbsd-freebsd on NextBSD (config.guess can't
   # recognize NextBSD's uname), empty elsewhere - harmless on FreeBSD/Linux.
   ./configure \
@@ -277,7 +286,7 @@ build_toolsmake() {
     --with-layout=gershwin \
     --with-library-combo=ng-gnu-gnu \
     --with-objc-lib-flag=" " \
-    LDFLAGS="-L/System/Library/Libraries" \
+    LDFLAGS="$TOOLSMAKE_LDFLAGS" \
     CPPFLAGS="-I/System/Library/Headers" \
     libobjc_LIBS=" "
   $MAKE_CMD || exit 1
