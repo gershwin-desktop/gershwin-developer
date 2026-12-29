@@ -35,3 +35,6 @@ ffmpeg7
 sqlite3
 xdotool
 aspell
+xcb-util
+xcb-util-wm
+xcb-util-cursor
