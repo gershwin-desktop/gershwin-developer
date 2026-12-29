@@ -1,0 +1,350 @@
+diff --git a/private/private.h b/private/private.h
+index 8b1e196..7037682 100644
+--- a/private/private.h
++++ b/private/private.h
+@@ -177,7 +177,7 @@ void _dispatch_prohibit_transition_to_multithreaded(bool prohibit);
+ 
+ #if TARGET_OS_MAC
+ #define DISPATCH_COCOA_COMPAT 1
+-#elif defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(_WIN32)
++#elif defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(_WIN32)
+ #define DISPATCH_COCOA_COMPAT 1
+ #else
+ #define DISPATCH_COCOA_COMPAT 0
+diff --git a/src/event/event_kevent.c b/src/event/event_kevent.c
+index d6aeee9..47187ea 100644
+--- a/src/event/event_kevent.c
++++ b/src/event/event_kevent.c
+@@ -50,7 +50,7 @@ DISPATCH_STATIC_GLOBAL(struct dispatch_muxnote_bucket_s _dispatch_sources[DSL_HA
+ #define DISPATCH_NOTE_CLOCK_WALL      NOTE_NSECONDS | NOTE_MACH_CONTINUOUS_TIME
+ #define DISPATCH_NOTE_CLOCK_MONOTONIC NOTE_MACHTIME | NOTE_MACH_CONTINUOUS_TIME
+ #define DISPATCH_NOTE_CLOCK_UPTIME    NOTE_MACHTIME
+-#elif defined(__FreeBSD__) || defined(__OpenBSD__)
++#elif defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+ #define DISPATCH_NOTE_CLOCK_WALL      NOTE_NSECONDS
+ #define DISPATCH_NOTE_CLOCK_MONOTONIC NOTE_NSECONDS
+ #define DISPATCH_NOTE_CLOCK_UPTIME    NOTE_NSECONDS
+@@ -69,7 +69,7 @@ DISPATCH_STATIC_GLOBAL(struct dispatch_muxnote_bucket_s _dispatch_sources[DSL_HA
+ #endif
+ 
+ static const uint32_t _dispatch_timer_index_to_fflags[] = {
+-#if defined(__FreeBSD__)
++#if defined(__FreeBSD__) || defined(__NetBSD__)
+ #define DISPATCH_TIMER_FFLAGS_INIT_WALL(qos, note) \
+ 	[DISPATCH_TIMER_INDEX(DISPATCH_CLOCK_WALL, DISPATCH_TIMER_QOS_##qos)] = \
+ 			DISPATCH_NOTE_CLOCK_WALL | NOTE_ABSOLUTE | NOTE_LEEWAY | (note)
+@@ -2568,7 +2568,8 @@ const dispatch_source_type_s _dispatch_source_type_vnode = {
+ 	.dst_merge_evt  = _dispatch_source_merge_evt,
+ };
+ 
+-#ifdef EVFILT_FS
++// NetBSD has EVFILT_FS, but only VQ_MOUNT and VQ_UNMOUNT of its events
++#if defined(EVFILT_FS) && defined(VQ_NOTRESP)
+ const dispatch_source_type_s _dispatch_source_type_vfs = {
+ 	.dst_kind       = "vfs",
+ 	.dst_filter     = EVFILT_FS,
+diff --git a/src/event/workqueue.c b/src/event/workqueue.c
+index 57a0dc8..364bc66 100644
+--- a/src/event/workqueue.c
++++ b/src/event/workqueue.c
+@@ -339,6 +339,47 @@ _dispatch_workq_count_runnable_workers(dispatch_workq_monitor_t mon)
+ 
+ 	_dispatch_unfair_lock_unlock(&mon->registered_tid_lock);
+ }
++#elif defined(__NetBSD__)
++#include <sys/param.h>
++#include <sys/sysctl.h>
++#include <sys/lwp.h>
++
++static void
++_dispatch_workq_count_runnable_workers(dispatch_workq_monitor_t mon)
++{
++	struct kinfo_lwp kl[WORKQ_MAX_TRACKED_TIDS];
++	size_t size = sizeof(kl);
++	int count, runners = 0;
++	int mib[] = {CTL_KERN, KERN_LWP, (int)getpid(),
++			(int)sizeof(struct kinfo_lwp), WORKQ_MAX_TRACKED_TIDS};
++
++	// A process with more LWPs than fit gets ENOMEM and the ones that do.
++	if (sysctl(mib, 5, kl, &size, NULL, 0) < 0 && errno != ENOMEM) {
++		_dispatch_debug("workq: failed to get kinfo_lwp[] from sysctl");
++		return;
++	}
++
++	count = (int)(size / sizeof(struct kinfo_lwp));
++
++	_dispatch_unfair_lock_lock(&mon->registered_tid_lock);
++
++	for (int i = 0; i < mon->num_registered_tids; ++i) {
++		// _dispatch_tid_self() is the LWP id shifted by the lock flag bits
++		dispatch_tid tid = mon->registered_tids[i] >> 2;
++		for (int j = 0; j < count; ++j) {
++			if ((dispatch_tid)kl[j].l_lid != tid) { continue; }
++			if (kl[j].l_stat == LSRUN || kl[j].l_stat == LSIDL ||
++					kl[j].l_stat == LSONPROC) {
++				++runners;
++			}
++			break;
++		}
++	}
++
++	mon->num_runnable = runners;
++
++	_dispatch_unfair_lock_unlock(&mon->registered_tid_lock);
++}
+ #else
+ #error must define _dispatch_workq_count_runnable_workers
+ #endif
+diff --git a/src/event/workqueue_internal.h b/src/event/workqueue_internal.h
+index cc9474e..16664ae 100644
+--- a/src/event/workqueue_internal.h
++++ b/src/event/workqueue_internal.h
+@@ -30,7 +30,7 @@
+ void _dispatch_workq_worker_register(dispatch_queue_global_t root_q);
+ void _dispatch_workq_worker_unregister(dispatch_queue_global_t root_q);
+ 
+-#if defined(__linux__) || defined(_WIN32) || defined(__OpenBSD__) || defined(__FreeBSD__)
++#if defined(__linux__) || defined(_WIN32) || defined(__OpenBSD__) || defined(__FreeBSD__) || defined(__NetBSD__)
+ #define HAVE_DISPATCH_WORKQ_MONITORING 1
+ #else
+ #define HAVE_DISPATCH_WORKQ_MONITORING 0
+diff --git a/src/io.c b/src/io.c
+index 7ae1e0e..9de6706 100644
+--- a/src/io.c
++++ b/src/io.c
+@@ -2357,7 +2357,7 @@ _dispatch_operation_advise(dispatch_operation_t op, size_t chunk_size)
+ 		case ESPIPE: break; // fd refers to a pipe or FIFO
+ 		default: (void)dispatch_assume_zero(err); break;
+ 	}
+-#elif defined(__OpenBSD__)
++#elif defined(__OpenBSD__) || defined(__NetBSD__)
+ 	(void)err;
+ #else
+ #error "_dispatch_operation_advise not implemented on this platform"
+diff --git a/src/queue.c b/src/queue.c
+index 813e3fa..a13a7b8 100644
+--- a/src/queue.c
++++ b/src/queue.c
+@@ -6246,7 +6246,10 @@ _dispatch_worker_thread(void *context)
+ 	dispatch_priority_t pri = dq->dq_priority;
+ 	pthread_priority_t pp = _dispatch_get_priority();
+ 
+-	#if HAVE_PTHREAD_SETNAME_NP
++	#if defined(__NetBSD__)
++	// NetBSD's takes a format string and its one argument
++	pthread_setname_np(pthread_self(), "%s", (void *)"DispatchWorker");
++	#elif HAVE_PTHREAD_SETNAME_NP
+ 	pthread_setname_np(pthread_self(), "DispatchWorker");
+ 	#elif HAVE_PTHREAD_SET_NAME_NP
+ 	pthread_set_name_np(pthread_self(), "DispatchWorker");
+@@ -7040,7 +7043,7 @@ _dispatch_runloop_root_queue_wakeup_4CF(dispatch_queue_t dq)
+ 	_dispatch_runloop_queue_wakeup(upcast(dq)._dl, 0, false);
+ }
+ 
+-#if TARGET_OS_MAC || defined(_WIN32) || defined(__OpenBSD__)
++#if TARGET_OS_MAC || defined(_WIN32) || defined(__OpenBSD__) || defined(__NetBSD__)
+ dispatch_runloop_handle_t
+ _dispatch_runloop_root_queue_get_port_4CF(dispatch_queue_t dq)
+ {
+@@ -7440,6 +7443,14 @@ _gettid(void)
+ {
+ 	return getthrid();
+ }
++#elif defined(__NetBSD__)
++#include <lwp.h>
++DISPATCH_ALWAYS_INLINE
++static inline pid_t
++_gettid(void)
++{
++	return (pid_t)_lwp_self();
++}
+ #elif defined(_WIN32)
+ DISPATCH_ALWAYS_INLINE
+ static inline DWORD
+diff --git a/src/shims/hw_config.h b/src/shims/hw_config.h
+index 4e6f7c3..38623cd 100644
+--- a/src/shims/hw_config.h
++++ b/src/shims/hw_config.h
+@@ -197,12 +197,12 @@ _dispatch_hw_get_config(_dispatch_hw_config_t c)
+ 	}
+ #elif defined(__FreeBSD__)
+ 	(void)c; name = "kern.smp.cpus";
+-#elif defined(__OpenBSD__)
++#elif defined(__OpenBSD__) || defined(__NetBSD__)
+ 	(void)c;
+ #endif
+ 	if (name) {
+ 		size_t valsz = sizeof(val);
+-#if !defined(__OpenBSD__)
++#if !defined(__OpenBSD__) && !defined(__NetBSD__)
+ 		r = sysctlbyname(name, &val, &valsz, NULL, 0);
+ 		(void)dispatch_assume_zero(r);
+ #endif
+diff --git a/src/shims/lock.c b/src/shims/lock.c
+index 85e4454..f0bae4e 100644
+--- a/src/shims/lock.c
++++ b/src/shims/lock.c
+@@ -422,6 +422,10 @@ _dispatch_unfair_lock_wake(uint32_t *uaddr, uint32_t flags)
+ #include <sys/syscall.h>
+ #elif __linux__
+ #include <syscall.h>
++#elif defined(__NetBSD__)
++#include <sys/syscall.h>
++#include <sys/futex.h>
++#include <unistd.h>
+ #else
+ #include <sys/futex.h>
+ #endif /* __ANDROID__ */
+@@ -434,6 +438,11 @@ _dispatch_futex(uint32_t *uaddr, int op, uint32_t val,
+ {
+ #if __linux__
+ 	return (int)syscall(SYS_futex, uaddr, op | opflags, val, timeout, uaddr2, val3);
++#elif defined(__NetBSD__)
++	// __futex(uaddr, op, val, timeout, uaddr2, val2, val3); libc has no
++	// wrapper for it. The timeout of FUTEX_WAIT is relative, as on Linux.
++	return (int)syscall(SYS___futex, uaddr, op | opflags, (int)val, timeout,
++			uaddr2, 0, (int)val3);
+ #else
+ 	(void)val3;
+ 	return futex(uaddr, op | opflags, (int)val, timeout, uaddr2);
+diff --git a/src/shims/lock.h b/src/shims/lock.h
+index 36ccc99..fe3c8d4 100644
+--- a/src/shims/lock.h
++++ b/src/shims/lock.h
+@@ -122,6 +122,26 @@ _dispatch_lock_owner(dispatch_lock lock_value)
+ 	return lock_value & DLOCK_OWNER_MASK;
+ }
+ 
++#elif defined(__NetBSD__)
++
++typedef uint32_t dispatch_tid;
++typedef uint32_t dispatch_lock;
++
++// The lock word is ours (no priority inheritance futexes are used), so the
++// LWP id is shifted to make room for the two flag bits, as on FreeBSD.
++#define DLOCK_OWNER_NULL			((dispatch_tid)0)
++#define DLOCK_OWNER_MASK			((dispatch_lock)0xfffffffc)
++#define DLOCK_WAITERS_BIT			((dispatch_lock)0x00000001)
++#define DLOCK_FAILED_TRYLOCK_BIT		((dispatch_lock)0x00000002)
++#define _dispatch_tid_self()			((dispatch_tid)(_dispatch_get_tsd_base()->tid << 2))
++
++DISPATCH_ALWAYS_INLINE
++static inline dispatch_tid
++_dispatch_lock_owner(dispatch_lock lock_value)
++{
++	return lock_value & DLOCK_OWNER_MASK;
++}
++
+ #elif defined(__OpenBSD__)
+ 
+ typedef uint32_t dispatch_tid;
+@@ -211,7 +231,7 @@ _dispatch_lock_has_failed_trylock(dispatch_lock lock_value)
+ #if defined(__linux__)
+ #define HAVE_FUTEX 1
+ #define HAVE_FUTEX_PI 1
+-#elif defined(__OpenBSD__)
++#elif defined(__OpenBSD__) || defined(__NetBSD__)
+ #define HAVE_FUTEX 1
+ #define HAVE_FUTEX_PI 0
+ #else
+diff --git a/src/shims/time.h b/src/shims/time.h
+index 9befd19..a538cf0 100644
+--- a/src/shims/time.h
++++ b/src/shims/time.h
+@@ -141,7 +141,8 @@ _dispatch_uptime(void)
+ {
+ #if HAVE_MACH_ABSOLUTE_TIME
+ 	return mach_absolute_time();
+-#elif HAVE_DECL_CLOCK_MONOTONIC && defined(__linux__)
++#elif HAVE_DECL_CLOCK_MONOTONIC && (defined(__linux__) || defined(__NetBSD__))
++	// NetBSD has no CLOCK_UPTIME; CLOCK_MONOTONIC is its only monotonic clock.
+ 	struct timespec ts;
+ 	dispatch_assume_zero(clock_gettime(CLOCK_MONOTONIC, &ts));
+ 	return _dispatch_timespec_to_nano(ts);
+diff --git a/src/swift/shims/DispatchOverlayShims.h b/src/swift/shims/DispatchOverlayShims.h
+index fbcf011..cd19377 100644
+--- a/src/swift/shims/DispatchOverlayShims.h
++++ b/src/swift/shims/DispatchOverlayShims.h
+@@ -88,7 +88,7 @@ SWIFT_DISPATCH_SOURCE_TYPE(PROC)
+ SWIFT_DISPATCH_SOURCE_TYPE(VNODE)
+ #endif
+ 
+-#if defined(__FreeBSD__) || defined(__OpenBSD__)
++#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+ SWIFT_DISPATCH_SOURCE_TYPE(PROC)
+ SWIFT_DISPATCH_SOURCE_TYPE(VNODE)
+ #endif
+diff --git a/src/transform.c b/src/transform.c
+index 6e65567..e5d177a 100644
+--- a/src/transform.c
++++ b/src/transform.c
+@@ -26,7 +26,7 @@
+ #include <endian.h>
+ #define OSLittleEndian __LITTLE_ENDIAN
+ #define OSBigEndian __BIG_ENDIAN
+-#elif defined(__FreeBSD__) || defined(__OpenBSD__)
++#elif defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+ #include <sys/endian.h>
+ #define OSLittleEndian _LITTLE_ENDIAN
+ #define OSBigEndian _BIG_ENDIAN
+@@ -35,7 +35,7 @@
+ #define OSBigEndian 4321
+ #endif
+ 
+-#if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
++#if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+ #define OSSwapLittleToHostInt16 le16toh
+ #define OSSwapBigToHostInt16 be16toh
+ #define OSSwapHostToLittleInt16 htole16
+diff --git a/tests/dispatch_apply.c b/tests/dispatch_apply.c
+index 4f80aac..592db2f 100644
+--- a/tests/dispatch_apply.c
++++ b/tests/dispatch_apply.c
+@@ -82,7 +82,7 @@ static void busythread(void *ignored)
+ static void test_apply_contended(dispatch_queue_t dq)
+ {
+ 	uint32_t activecpu;
+-#if defined(__linux__) || defined(__OpenBSD__) || defined(__FreeBSD__)
++#if defined(__linux__) || defined(__OpenBSD__) || defined(__FreeBSD__) || defined(__NetBSD__)
+ 	activecpu = (uint32_t)sysconf(_SC_NPROCESSORS_ONLN);
+ 
+ #if defined(__linux__) && __USE_GNU
+diff --git a/tests/dispatch_io_net.c b/tests/dispatch_io_net.c
+index 560c932..0464e79 100644
+--- a/tests/dispatch_io_net.c
++++ b/tests/dispatch_io_net.c
+@@ -55,7 +55,7 @@ extern char **environ;
+ #endif
+ #endif
+ 
+-#if defined(__linux__) || defined(__FreeBSD__) || defined(_WIN32) || defined(__OpenBSD__)
++#if defined(__linux__) || defined(__FreeBSD__) || defined(_WIN32) || defined(__OpenBSD__) || defined(__NetBSD__)
+ #define _NSGetExecutablePath(ef,bs) (*(bs)=(size_t)snprintf(ef,*(bs),"%s",argv[0]),0)
+ #endif
+ 
+diff --git a/tests/dispatch_test.h b/tests/dispatch_test.h
+index 99094eb..dcef1a6 100644
+--- a/tests/dispatch_test.h
++++ b/tests/dispatch_test.h
+@@ -21,7 +21,7 @@
+ #include <stdbool.h>
+ #include <dispatch/dispatch.h>
+ 
+-#if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
++#if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+ #include <generic_unix_port.h>
+ #elif defined(_WIN32)
+ #include <generic_win_port.h>
+diff --git a/tests/dispatch_workqueue.c b/tests/dispatch_workqueue.c
+index cce8071..d91f088 100644
+--- a/tests/dispatch_workqueue.c
++++ b/tests/dispatch_workqueue.c
+@@ -42,7 +42,7 @@ static uint32_t
+ activecpu(void)
+ {
+         uint32_t activecpu = 0xa1a1a1;
+-#if defined(__linux__) || defined(__OpenBSD__) || defined(__FreeBSD__)
++#if defined(__linux__) || defined(__OpenBSD__) || defined(__FreeBSD__) || defined(__NetBSD__)
+         activecpu = (uint32_t)sysconf(_SC_NPROCESSORS_ONLN);
+ 
+ #if defined(__FreeBSD__) || (defined(__linux__) && __USE_GNU)
