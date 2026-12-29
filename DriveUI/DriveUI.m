@@ -1688,6 +1688,19 @@ static BOOL DUIViewTreeContains(NSView *view, void *ptr)
 {
   if (menu == nil || [segs count] == 0) return NO;
   NSString *want = [segs objectAtIndex: 0];
+  /* A menu may get its items only when it is about to open: Menu.app fills
+   * each dropdown of its bar from menuNeedsUpdate:.  Nothing opens here, so
+   * ask the delegate as an opening menu would, or such a menu is walked
+   * while still empty and no path in it is ever found. */
+  @try
+    {
+      id delegate = [menu delegate];
+      if ([delegate respondsToSelector: @selector(menuNeedsUpdate:)])
+        [delegate menuNeedsUpdate: menu];
+    }
+  @catch (NSException *e)
+    {
+    }
   for (NSMenuItem *item in [menu itemArray])
     {
       if ([item isSeparatorItem]) continue;
