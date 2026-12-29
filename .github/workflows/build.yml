@@ -282,9 +282,13 @@ jobs:
             export PATH
             ./Library/Scripts/bootstrap.sh
             ./Library/Scripts/checkout.sh
-            gmake install
             # No UI tests on NetBSD yet.
             mkdir -p artifacts/NetBSD/11.1/amd64
+            # While the NetBSD port is being brought up: when the build stops
+            # part way, still hand out what was installed up to then, so the
+            # remaining repositories can be worked on against it. The step
+            # after the upload fails the job.
+            gmake install || touch artifacts/NetBSD/11.1/amd64/BUILD-FAILED
             tar -C / -cJf artifacts/NetBSD/11.1/amd64/system.txz System
             # The pkgsrc packages this /System links against: a consumer (the
             # live ISO) has to install the same ones.
@@ -305,6 +309,9 @@ jobs:
           name: gershwin-netbsd-111-amd64
           path: artifacts/NetBSD/11.1/amd64
           if-no-files-found: error
+
+      - name: Fail when the build did not finish
+        run: test ! -e artifacts/NetBSD/11.1/amd64/BUILD-FAILED
 
   build-openbsd-78-amd64:
     name: OpenBSD x86_64
