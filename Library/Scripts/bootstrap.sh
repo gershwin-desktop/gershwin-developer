@@ -154,6 +154,20 @@ case "$OS_ID" in
     # package tools live in /usr/sbin (pkg_info) and /usr/pkg/bin (pkgin).
     PATH="$PATH:/usr/sbin:/usr/pkg/bin:/usr/pkg/sbin"
     export PATH
+
+    # X11 is part of NetBSD itself (/usr/X11R7), not of pkgsrc, and packages
+    # such as dbus and cairo link against it. A minimal installation (cloud
+    # and CI images) lacks it; add the xbase and xcomp release sets then.
+    if [ ! -e /usr/X11R7/lib/libX11.so ] || [ ! -e /usr/X11R7/include/X11/Xlib.h ]; then
+      sets_url="https://cdn.NetBSD.org/pub/NetBSD/NetBSD-$(uname -r | cut -d_ -f1)/$(uname -m)/binary/sets"
+      for set in xbase xcomp; do
+        echo "Installing the NetBSD $set set from $sets_url"
+        ftp -V -o "/tmp/$set.tar.xz" "$sets_url/$set.tar.xz"
+        tar -xpJf "/tmp/$set.tar.xz" -C /
+        rm -f "/tmp/$set.tar.xz"
+      done
+    fi
+
     while IFS= read -r pkg || [ -n "$pkg" ]; do
       [ -z "$pkg" ] && continue
       if ! pkg_info -qe "$pkg" 2>/dev/null; then
