@@ -1,3 +1,4 @@
 NextBSD-toolchain
 NextBSD-xlibre
 NextBSD-gnustep-support
+NextBSD-printing-support
