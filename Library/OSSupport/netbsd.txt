@@ -15,6 +15,7 @@ libxml2
 libxslt
 gnutls
 libffi
+libiconv
 icu
 cairo
 sane-backends
