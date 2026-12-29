@@ -1,0 +1,15 @@
+diff --git a/target.make b/target.make
+index 8bdba0e3..b71fa982 100644
+--- a/target.make
++++ b/target.make
+@@ -645,7 +645,9 @@ SHARED_LIBEXT	= .so
+ HAVE_BUNDLES	= yes
+ BUNDLE_LD	= $(LD)
+ BUNDLE_LDFLAGS	+= -shared
+-FINAL_LDFLAGS   = -rdynamic
++# X11 is part of the base system, in a directory of its own that neither the
++# linker nor the run-time linker searches.
++FINAL_LDFLAGS   = -rdynamic -L/usr/X11R7/lib -Wl,-R/usr/X11R7/lib
+ ADDITIONAL_INCLUDE_DIRS += 
+ STATIC_LDFLAGS += -static
+ endif
