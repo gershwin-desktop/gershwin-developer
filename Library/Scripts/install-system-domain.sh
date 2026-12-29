@@ -104,6 +104,12 @@ if [ "$(uname -s)" = "NetBSD" ]; then
   export LDFLAGS="${LDFLAGS:+$LDFLAGS }-L/usr/pkg/lib -Wl,-R/usr/pkg/lib -L/usr/X11R7/lib -Wl,-R/usr/X11R7/lib"
   export LIBRARY_PATH="/usr/pkg/lib:/usr/X11R7/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
   export PKG_CONFIG_PATH="/usr/pkg/lib/pkgconfig:/usr/X11R7/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  # pkgsrc installs each FFmpeg version in a directory of its own.
+  for _ffmpeg_pc in /usr/pkg/lib/ffmpeg*/pkgconfig; do
+    if [ -d "$_ffmpeg_pc" ]; then
+      PKG_CONFIG_PATH="$_ffmpeg_pc:$PKG_CONFIG_PATH"
+    fi
+  done
 fi
 
 # Windows: the build runs in an MSYS2 UCRT64 shell with the mingw-w64 clang
