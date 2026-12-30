@@ -30,6 +30,8 @@ elif [ "$(uname -s)" = "FreeBSD" ]; then
     OS_ID="freebsd"
 elif [ "$(uname -s)" = "OpenBSD" ]; then
     OS_ID="openbsd"
+elif [ "$(uname -s)" = "NetBSD" ]; then
+    OS_ID="netbsd"
 else
     echo "Unsupported or unknown OS."
     exit 1
@@ -142,6 +144,64 @@ case "$OS_ID" in
       for pkg in $missing; do
         pkg_add -I "$pkg" || echo "Warning: could not install $pkg, continuing..."
       done
+    else
+      echo "All required packages are already installed."
+    fi
+    ;;
+
+  netbsd)
+    # pkgsrc binary packages. /usr/pkg is not on root's default PATH, and the
+    # package tools live in /usr/sbin (pkg_info) and /usr/pkg/bin (pkgin).
+    PATH="$PATH:/usr/sbin:/usr/pkg/bin:/usr/pkg/sbin"
+    export PATH
+
+    # X11 is part of NetBSD itself (/usr/X11R7), not of pkgsrc, and packages
+    # such as dbus and cairo link against it. A minimal installation (cloud
+    # and CI images) lacks it; add the xbase and xcomp release sets then.
+    if [ ! -e /usr/X11R7/lib/libX11.so ] || [ ! -e /usr/X11R7/include/X11/Xlib.h ]; then
+      sets_url="https://cdn.NetBSD.org/pub/NetBSD/NetBSD-$(uname -r | cut -d_ -f1)/$(uname -m)/binary/sets"
+      for set in xbase xcomp; do
+        echo "Installing the NetBSD $set set from $sets_url"
+        ftp -V -o "/tmp/$set.tar.xz" "$sets_url/$set.tar.xz"
+        tar -xpJf "/tmp/$set.tar.xz" -C /
+        rm -f "/tmp/$set.tar.xz"
+      done
+    fi
+
+    while IFS= read -r pkg || [ -n "$pkg" ]; do
+      [ -z "$pkg" ] && continue
+      if ! pkg_info -qe "$pkg" 2>/dev/null; then
+        missing="$missing $pkg"
+      fi
+    done < "$REQUIREMENTS_FILE"
+
+    if [ -n "$missing" ]; then
+      echo "Installing:$missing"
+      if command -v pkgin >/dev/null 2>&1; then
+        # pkgin reports a failure when any package of the transaction had a
+        # problem, including ones that do not matter here; show its log and
+        # let the check below decide.
+        pkgin -y install $missing ||
+          cat /var/db/pkgin/pkg_install-err.log 2>/dev/null || true
+      else
+        # pkg_add reads PKG_PATH; fall back to the packages built for this
+        # release when the user has not set one.
+        if [ -z "${PKG_PATH:-}" ]; then
+          PKG_PATH="https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/$(uname -p)/$(uname -r | cut -d_ -f1)/All"
+          export PKG_PATH
+        fi
+        for pkg in $missing; do
+          pkg_add "$pkg" || echo "Warning: could not install $pkg, continuing..."
+        done
+      fi
+      still_missing=""
+      for pkg in $missing; do
+        pkg_info -qe "$pkg" 2>/dev/null || still_missing="$still_missing $pkg"
+      done
+      if [ -n "$still_missing" ]; then
+        echo "Could not install:$still_missing"
+        exit 1
+      fi
     else
       echo "All required packages are already installed."
     fi

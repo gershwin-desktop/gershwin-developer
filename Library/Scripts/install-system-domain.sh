@@ -94,6 +94,24 @@ if [ -n "$X11_PREFIX" ]; then
   export LIBRARY_PATH="$X11_PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 fi
 
+# On NetBSD, the packages from pkgsrc live under /usr/pkg and the native X11
+# under /usr/X11R7. clang searches neither, and the run-time linker searches
+# only /usr/lib, so every -L needs its -Wl,-R to be found again at run time.
+if [ "$(uname -s)" = "NetBSD" ]; then
+  export CFLAGS="${CFLAGS:+$CFLAGS }-I/usr/pkg/include -I/usr/X11R7/include"
+  export OBJCFLAGS="${OBJCFLAGS:+$OBJCFLAGS }-I/usr/pkg/include -I/usr/X11R7/include"
+  export CPPFLAGS="${CPPFLAGS:+$CPPFLAGS }-I/usr/pkg/include -I/usr/X11R7/include"
+  export LDFLAGS="${LDFLAGS:+$LDFLAGS }-L/usr/pkg/lib -Wl,-R/usr/pkg/lib -L/usr/X11R7/lib -Wl,-R/usr/X11R7/lib"
+  export LIBRARY_PATH="/usr/pkg/lib:/usr/X11R7/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+  export PKG_CONFIG_PATH="/usr/pkg/lib/pkgconfig:/usr/X11R7/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  # pkgsrc installs each FFmpeg version in a directory of its own.
+  for _ffmpeg_pc in /usr/pkg/lib/ffmpeg*/pkgconfig; do
+    if [ -d "$_ffmpeg_pc" ]; then
+      PKG_CONFIG_PATH="$_ffmpeg_pc:$PKG_CONFIG_PATH"
+    fi
+  done
+fi
+
 # Windows: the build runs in an MSYS2 UCRT64 shell with the mingw-w64 clang
 # toolchain, and /System is a directory inside the MSYS2 root (for the shell
 # and make it is /System; for native programs such as cmake and the compiled
@@ -264,6 +282,18 @@ build_toolsmake() {
     $MAKE_CMD || exit 1
     return
   fi
+  # gnustep-make keeps these LDFLAGS (config.make) and uses them in every
+  # link it does later. NetBSD has X11 in its base system, in a directory
+  # neither the linker nor the run-time linker searches, and gnustep-make's
+  # own NetBSD support only knows /usr/pkg/lib: without the run path a
+  # library that links -lX11 (Workspace's FSNode) cannot be linked against.
+  TOOLSMAKE_LDFLAGS="-L/System/Library/Libraries"
+  if [ "$(uname -s)" = "NetBSD" ]; then
+    # /usr/pkg/lib first: the xcb utility libraries of the base system are
+    # an old version with other function names, the WindowManager needs the
+    # ones from pkgsrc, and both directories have a libxcb-icccm.so.
+    TOOLSMAKE_LDFLAGS="$TOOLSMAKE_LDFLAGS -L/usr/pkg/lib -Wl,-R/usr/pkg/lib -L/usr/X11R7/lib -Wl,-R/usr/X11R7/lib"
+  fi
   # $BUILD_FLAG is --build=<arch>-nextbsd-freebsd on NextBSD (config.guess can't
   # recognize NextBSD's uname), empty elsewhere - harmless on FreeBSD/Linux.
   ./configure \
@@ -272,7 +302,7 @@ build_toolsmake() {
     --with-layout=gershwin \
     --with-library-combo=ng-gnu-gnu \
     --with-objc-lib-flag=" " \
-    LDFLAGS="-L/System/Library/Libraries" \
+    LDFLAGS="$TOOLSMAKE_LDFLAGS" \
     CPPFLAGS="-I/System/Library/Headers" \
     libobjc_LIBS=" "
   $MAKE_CMD || exit 1

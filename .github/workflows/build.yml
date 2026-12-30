@@ -244,6 +244,76 @@ jobs:
           path: artifacts/Debian/x86_64
           if-no-files-found: error
 
+  build-netbsd-111-amd64:
+    name: NetBSD x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build inside NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: "11.1"
+          usesh: true
+          sync: rsync
+          copyback: true
+          cpu: 4
+          mem: 8192
+          prepare: |
+            PATH=$PATH:/usr/sbin:/usr/pkg/sbin:/usr/pkg/bin
+            export PATH
+            # A pkgsrc quarterly branch, not the packages of the release
+            # (.../11.0/All, pkgin's default): those are older, and dbus is
+            # missing from them, which cups, avahi, cairo and ffmpeg need.
+            # The live ISO installs from the same branch (pkgsrc-repository.txt).
+            PKG_REPO=https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/x86_64/11.0_2026Q4/All
+            command -v pkgin >/dev/null 2>&1 || PKG_PATH=$PKG_REPO /usr/sbin/pkg_add pkgin
+            echo "$PKG_REPO" > /usr/pkg/etc/pkgin/repositories.conf
+            echo "PKG_PATH=$PKG_REPO" > /etc/pkg_install.conf
+            pkgin -y update
+            pkgin -y install git-base tree
+          run: |
+            set -e
+            PATH=$PATH:/sbin:/usr/sbin:/usr/pkg/sbin:/usr/pkg/bin:/usr/X11R7/bin
+            export PATH
+            ./Library/Scripts/bootstrap.sh
+            ./Library/Scripts/checkout.sh
+            # No UI tests on NetBSD yet.
+            mkdir -p artifacts/NetBSD/11.1/amd64
+            # While the NetBSD port is being brought up: when the build stops
+            # part way, still hand out what was installed up to then, so the
+            # remaining repositories can be worked on against it. The step
+            # after the upload fails the job.
+            gmake install ||
+              touch artifacts/NetBSD/11.1/amd64/BUILD-FAILED
+            tar -C / -cJf artifacts/NetBSD/11.1/amd64/system.txz System
+            # The pkgsrc packages this /System links against: a consumer (the
+            # live ISO) has to install the same ones.
+            cat /usr/pkg/etc/pkgin/repositories.conf | grep -v '^#' | grep . \
+              > artifacts/NetBSD/11.1/amd64/pkgsrc-repository.txt || true
+            TIMESTAMP=$(date +%y%m%d%H%M%S)
+            find /System -type f \( -perm -0100 -o -perm -0010 -o -perm -0001 \) \
+              -exec ldd {} 2>/dev/null \; 2>/dev/null \
+              | awk '/=>/ {print $3}' | grep '^/usr/pkg/' | sort -u \
+              | xargs -n1 pkg_info -Fe 2>/dev/null | sort -u \
+              > artifacts/NetBSD/11.1/amd64/Gershwin-NetBSD-${TIMESTAMP}.dependencies || true
+            cd artifacts/NetBSD/11.1/amd64
+            tree -h -D -C -H -./ --houtro=/dev/null -T 'Gershwin System for NetBSD 11.1 amd64' ./ > ./index.html || true
+            exit 0
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: gershwin-netbsd-111-amd64
+          path: artifacts/NetBSD/11.1/amd64
+          if-no-files-found: error
+
+      - name: Fail when the build did not finish
+        run: test ! -e artifacts/NetBSD/11.1/amd64/BUILD-FAILED
+
   build-openbsd-78-amd64:
     name: OpenBSD x86_64
     runs-on: ubuntu-latest

@@ -8,6 +8,7 @@ This is intended for Gershwin developers only.  For more stable packaging with a
 * GhostBSD (requires `pkg install -g 'GhostBSD*-dev'` for building)
 * NextBSD (requires `pkg install NextBSD-toolchain` for building; it also provides git)
 * OpenBSD
+* NetBSD (packages from pkgsrc, native X11)
 * Arch Linux
 * Artix (Arch Linux without systemd)
 * Debian
