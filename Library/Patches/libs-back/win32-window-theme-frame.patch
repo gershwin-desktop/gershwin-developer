@@ -1,0 +1,99 @@
+diff --git a/Headers/win32/WIN32Server.h b/Headers/win32/WIN32Server.h
+index 4d7d699..83e074c 100644
+--- a/Headers/win32/WIN32Server.h
++++ b/Headers/win32/WIN32Server.h
+@@ -146,6 +146,7 @@ typedef struct w32serverFlags
+ - (void) decodeWM_WINDOWPOSCHANGINGParams: (WPARAM)wParam : (LPARAM)lParam : (HWND)hwnd;
+ - (void) decodeWM_WINDOWPOSCHANGEDParams: (WPARAM)wParam : (LPARAM)lParam : (HWND)hwnd;
+ - (LRESULT) decodeWM_GETMINMAXINFOParams: (WPARAM)wParam : (LPARAM)lParam : (HWND)hwnd;
++- (LRESULT) decodeWM_NCHITTESTParams: (WPARAM)wParam : (LPARAM)lParam : (HWND)hwnd;
+ - (LRESULT) decodeWM_ENTERSIZEMOVEParams: (WPARAM)wParam : (LPARAM)lParam : (HWND)hwnd;
+ - (LRESULT) decodeWM_EXITSIZEMOVEParams: (WPARAM)wParam : (LPARAM)lParam : (HWND)hwnd;
+ - (LRESULT) decodeWM_MOVINGParams: (HWND)hwnd : (WPARAM)wParam : (LPARAM)lParam;
+diff --git a/Source/win32/WIN32Server.m b/Source/win32/WIN32Server.m
+index edba401..69c427b 100644
+--- a/Source/win32/WIN32Server.m
++++ b/Source/win32/WIN32Server.m
+@@ -1360,6 +1360,12 @@ LRESULT CALLBACK windowEnumCallback(HWND hwnd, LPARAM lParam)
+ 	
+       case WM_NCHITTEST: //MOUSE
+         NSDebugLLog(@"NSEvent", @"Got Message %s for %d", "NCHITTEST", hwnd);
++        {
++          LRESULT edge = [self decodeWM_NCHITTESTParams: wParam : lParam : hwnd];
++
++          if (edge != HTNOWHERE)
++            return edge;
++        }
+         break;
+       case WM_NCMOUSEMOVE: //MOUSE
+ 	NSDebugLLog(@"NSEvent", @"Got Message %s for %d", "NCMOUSEMOVE", hwnd);
+@@ -1657,7 +1663,9 @@ LRESULT CALLBACK windowEnumCallback(HWND hwnd, LPARAM lParam)
+         LONG_PTR  wstyleOld  = GetWindowLongPtr(hwnd, GWL_STYLE);
+         LONG_PTR  estyleOld  = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+         LONG_PTR  wstyleNew  = (wstyleOld & ~WS_OVERLAPPEDWINDOW);
+-        LONG_PTR  estyleNew  = estyleOld | WS_EX_TOOLWINDOW;
++        // A titled window whose frame the theme draws stays in the taskbar.
++        LONG_PTR  estyleNew  = (estyleOld & WS_EX_APPWINDOW)
++          ? estyleOld : (estyleOld | WS_EX_TOOLWINDOW);
+         
+         NSDebugMLLog(@"WCTrace", @"wstyles - old: %8.8X new: %8.8X\n",
+                     wstyleOld, wstyleNew);
+diff --git a/Source/win32/w32_movesize.m b/Source/win32/w32_movesize.m
+index 70ab9bc..2b5c1d0 100644
+--- a/Source/win32/w32_movesize.m
++++ b/Source/win32/w32_movesize.m
+@@ -298,6 +298,54 @@
+   return 0; 
+ }
+ 
++/* The edges of a resizable window that Windows draws no frame around, because
++ * the theme does, resize it as those of a framed window do.  HTNOWHERE is
++ * everything else. */
++- (LRESULT) decodeWM_NCHITTESTParams: (WPARAM)wParam : (LPARAM)lParam : (HWND)hwnd
++{
++  static const LRESULT zones[3][3] = {
++    { HTTOPLEFT, HTTOP, HTTOPRIGHT },
++    { HTLEFT, HTNOWHERE, HTRIGHT },
++    { HTBOTTOMLEFT, HTBOTTOM, HTBOTTOMRIGHT }
++  };
++  int edge = GetSystemMetrics(SM_CXSIZEFRAME);
++  int corner = GetSystemMetrics(SM_CXVSCROLL);
++  int x = (short)LOWORD(lParam);
++  int y = (short)HIWORD(lParam);
++  int row = 1;
++  int column = 1;
++  RECT r;
++
++  if ((GetWindowLongPtr(hwnd, GWL_STYLE) & WS_CAPTION) != 0
++    || ([EVENT_WINDOW(hwnd) styleMask] & NSResizableWindowMask) == 0
++    || !GetWindowRect(hwnd, &r))
++    {
++      return HTNOWHERE;
++    }
++
++  if (x >= r.left + edge && x < r.right - edge
++    && y >= r.top + edge && y < r.bottom - edge)
++    {
++      // Inside, only the corner with the resize indicator counts.
++      if (x >= r.right - corner && y >= r.bottom - corner
++        && [EVENT_WINDOW(hwnd) showsResizeIndicator])
++        {
++          return HTBOTTOMRIGHT;
++        }
++      return HTNOWHERE;
++    }
++
++  if (x < r.left + corner)
++    column = 0;
++  else if (x >= r.right - corner)
++    column = 2;
++  if (y < r.top + corner)
++    row = 0;
++  else if (y >= r.bottom - corner)
++    row = 2;
++  return zones[row][column];
++}
++
+ - (LRESULT) decodeWM_ENTERSIZEMOVEParams: (WPARAM)wParam : (LPARAM)lParam : (HWND)hwnd
+ {
+   return DefWindowProc(hwnd, WM_ENTERSIZEMOVE, wParam, lParam);
