@@ -113,8 +113,9 @@ id p = [NSConnection rootProxyForConnectionWithRegisteredName: @"Workspace"
   then OK. The panel is reused and stays in the tree, so
   `wait_until --not-exists` on OK times out: check the effect. To type into the
   `NSForm`, click inside its cell (about +60 from its left) first.
-- Filer draws its Dock and its icon views as one view each: single icons are
-  not in the tree. Read its state over DO or from the file system instead.
+- Filer draws its Dock and its folder views as one view each. Single icons are
+  in the tree as `DUIIcon` rows, from the view's `-accessibilityChildren`:
+  only those in sight, by the name as shown, with ids `element:...`.
 
 ## Reading state with gdb
 

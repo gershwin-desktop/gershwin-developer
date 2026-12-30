@@ -224,7 +224,7 @@ NSString *UITestRoleClassName(UITestRole role)
       case DDSRoleSlider:                       return @"NSSlider";
       case DDSRoleProgress:                     return @"NSProgressIndicator";
 case DDSRoleLabel:                        return @"NSTextField";
-      case DDSRoleIcon:                          return @"DockIcon";
+      case DDSRoleIcon:                          return @"DUIIcon";
       default:                                  return nil;
     }
 }

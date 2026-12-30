@@ -733,7 +733,7 @@ int main(int argc, const char *argv[])
       else if ([a isEqualToString: @"--window"] && i + 1 < [args count]) wantWindow = [args objectAtIndex: ++i];
       else if ([a isEqualToString: @"--index"] && i + 1 < [args count]) wantIndex = atoi([(NSString *)[args objectAtIndex: ++i] UTF8String]);
       else if ([a isEqualToString: @"--visible"]) wantVisible = YES;
-      else if ([a hasPrefix: @"objc:"] || [a hasPrefix: @"row:"]
+      else if ([a hasPrefix: @"objc:"] || [a hasPrefix: @"element:"] || [a hasPrefix: @"row:"]
                || [a hasPrefix: @"menuitem:"]) idArg = a;
     }
 
@@ -1865,7 +1865,8 @@ int main(int argc, const char *argv[])
           [positionals addObject: a];
         }
       NSString *target = nil;
-      if ([positionals count] > 0 && [[positionals objectAtIndex: 0] hasPrefix: @"objc:"])
+      if ([positionals count] > 0 && ([[positionals objectAtIndex: 0] hasPrefix: @"objc:"]
+              || [[positionals objectAtIndex: 0] hasPrefix: @"element:"]))
         {
           target = [positionals objectAtIndex: 0];
           [positionals removeObjectAtIndex: 0];
@@ -2314,7 +2315,7 @@ int main(int argc, const char *argv[])
       if ([positionals count] >= 2)
         {
           NSString *first = [positionals objectAtIndex: 0];
-          if ([first hasPrefix: @"objc:"]) { target = first; }
+          if ([first hasPrefix: @"objc:"] || [first hasPrefix: @"element:"]) { target = first; }
           else { label = first; }
           value = [positionals objectAtIndex: [positionals count] - 1];
         }

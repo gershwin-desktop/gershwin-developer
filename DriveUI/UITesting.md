@@ -310,10 +310,26 @@ clicks its close, minimize or zoom button where the window manager placed it.  S
 
 **Icons**
 
-`icon "NAME"` addresses a view that stands for one application or file: one
-that answers `-appName` or `-node`.  Filer draws its Dock and its icon views
-as one view each, so their icons cannot be addressed this way; drive Filer
-through its menus and check the result with `shell` or the X display.
+`icon "NAME"` addresses one icon of the Dock, of the desktop or of a folder
+window, by its name as shown (Filer may hide an extension):
+
+```text
+assert icon "Trash" docked
+click icon "Report" in window "Documents"
+assert icon "Report" checked
+context menu icon "Report" "Move to Trash"
+doubleclick icon "Projects" in window "Documents"
+```
+
+`docked` says whether the Dock keeps the icon, `checked` whether an icon is
+selected.  Only icons in sight are listed.  `context menu` chooses an item of
+the icon's own menu.
+
+This works for every view that draws its parts itself and names them to
+assistive tools: a view that answers `-accessibilityChildren` with elements
+that have a label, an identifier and a frame.  Parts with the image role are
+icons; others are found by their label alone.  See
+`gershwin-filer/Tests/icons.uitest`.
 
 ## 4. Running tests
 

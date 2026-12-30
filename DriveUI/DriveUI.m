@@ -108,6 +108,14 @@
 
 @end
 
+/* What an application implements for assistive tools; the toolkit declares
+ * only a part of it. */
+@interface NSObject (DUIAccessibility)
+- (NSArray *)accessibilityChildren;
+- (NSString *)accessibilityRole;
+- (BOOL)isAccessibilitySelected;
+@end
+
 @interface DriveUI : NSObject
 {
   NSArray *_snapshot;
@@ -483,11 +491,11 @@ static void WriteAll(int fd, const char *bytes)
                 {
                   id obj = [self objectForID: objID];
                   BOOL done = NO;
-                  if (obj != nil && [obj respondsToSelector: @selector(menuForEvent:)])
+                  if (obj != nil)
                     {
                       @try
                         {
-                          NSMenu *menu = [obj menuForEvent: nil];
+                          NSMenu *menu = [self contextMenuOfObject: obj];
                           if (menu != nil)
                             done = [self triggerMenuPath:
                               [NSArray arrayWithObject: want] inMenu: menu];
@@ -588,19 +596,17 @@ static void WriteAll(int fd, const char *bytes)
                       {
                         enabled = [(NSView *)obj isHidden] ? 0 : 1;
                       }
-                    /* Icon views (those of a Dock) expose their
-                     * docked state via -isDocked; surface it for assertions. */
+                    /* The icons of a Dock say with -isDocked whether they
+                     * are kept in it; surface it for assertions. */
                     if ([obj respondsToSelector: @selector(isDocked)])
                       {
-                        @try {
-                          id d = [obj valueForKey: @"docked"];
-                          state = [d boolValue] ? 1 : 0;
-                        } @catch (NSException *e) { }
+                        state = [[obj valueForKey: @"docked"] boolValue] ? 1 : 0;
                       }
-                    /* File icons keep their selection as -isSelected;
-                     * a selected icon's label editor can be torn down by a
-                     * window resize while the icon stays selected, so only this
-                     * flag tells a script what the user actually sees. */
+                    /* Any other icon says whether it is selected. */
+                    else if ([obj respondsToSelector: @selector(isAccessibilitySelected)])
+                      {
+                        state = [obj isAccessibilitySelected] ? 1 : 0;
+                      }
                     else if (![obj isKindOfClass: [NSControl class]]
                              && [obj respondsToSelector: @selector(isSelected)])
                       {
@@ -986,6 +992,34 @@ static void WriteAll(int fd, const char *bytes)
 
 /* ---- menu introspection (main thread) ---- */
 
+/* The parts of view that are no views themselves (a subview or a cell that
+ * is listed as well has its row already). */
+static NSArray *DUIElementsOfView(NSView *view)
+{
+  if (![view respondsToSelector: @selector(accessibilityChildren)]) return nil;
+  NSMutableArray *elements = [NSMutableArray array];
+  for (id element in [(id)view accessibilityChildren])
+    {
+      if (![element isKindOfClass: [NSView class]]
+          && [element respondsToSelector: @selector(accessibilityFrame)]
+          && [element respondsToSelector: @selector(accessibilityLabel)]
+          && [element respondsToSelector: @selector(accessibilityIdentifier)])
+        [elements addObject: element];
+    }
+  return elements;
+}
+
+/* Elements are made anew for each question, so their address says nothing
+ * later: the id holds the view and the element's identifier, escaped as it
+ * may hold any character. */
+static NSString *DUIElementID(NSView *view, id element)
+{
+  return [NSString stringWithFormat: @"element:%p:%@", view,
+    [([element accessibilityIdentifier] ?: @"")
+      stringByAddingPercentEncodingWithAllowedCharacters:
+        [NSCharacterSet alphanumericCharacterSet]]];
+}
+
 /* Render an NSMenuItem's key equivalent (shortcut) as a readable ASCII
  * string, e.g. "Cmd+Shift+T" or "Ctrl+W".  GNUstep's Command key is the Alt
  * key on a Linux keyboard, but the mask bit is NSCommandKeyMask - the label
@@ -1253,20 +1287,6 @@ static NSString *ShortcutForItem(NSMenuItem *item)
       } else if ([view respondsToSelector: @selector(stringValue)]) {
         id s = [view performSelector: @selector(stringValue)];
         if (s && [s isKindOfClass: [NSString class]]) text = s;
-      } else if ([view respondsToSelector: @selector(appName)]) {
-        /* Icon views (those of a Dock) identify
-         * themselves by their app name; expose it as the searchable text. */
-        id n = [view performSelector: @selector(appName)];
-        if (n && [n isKindOfClass: [NSString class]] && [n length] > 0) text = n;
-      } else if ([view respondsToSelector: @selector(node)]) {
-        /* File icons draw their
-         * label themselves, so they carry no title; the on-disk name of the
-         * node they show is what a script needs to address one icon. */
-        id node = [view performSelector: @selector(node)];
-        if ([node respondsToSelector: @selector(name)]) {
-          id n = [node performSelector: @selector(name)];
-          if (n && [n isKindOfClass: [NSString class]]) text = n;
-        }
       }
 
       NSString *screenFrame = @"";
@@ -1419,12 +1439,44 @@ static NSString *ShortcutForItem(NSMenuItem *item)
             }
         }
 
+      [self addElementsOfView: view hidden: viewHidden depth: depth + 1 into: items];
+
       for (NSView *sub in [view subviews])
         {
           [self addView: sub depth: depth + 1 into: items];
         }
     }
   @catch (NSException *e) { }
+}
+
+/* The icons and other parts a view draws itself, which it names to assistive
+ * tools with -accessibilityChildren: one row each, with its label as the text
+ * and its own place on the screen, so a click lands on that part.  An image
+ * is what a script calls an icon; any other part goes by its role. */
+- (void)addElementsOfView:(NSView *)view hidden:(BOOL)hidden depth:(int)depth
+                     into:(NSMutableArray *)items
+{
+  for (id element in DUIElementsOfView(view))
+    {
+      NSString *role = [element respondsToSelector: @selector(accessibilityRole)]
+        ? [element accessibilityRole] : nil;
+      NSString *frame = NSStringFromRect([element accessibilityFrame]);
+      BOOL icon = [role isEqualToString: NSAccessibilityImageRole];
+
+      [items addObject: [NSArray arrayWithObjects:
+        [NSNumber numberWithInt: depth],
+        icon ? @"DUIIcon" : (role ?: @"DUIElement"),
+        [element accessibilityLabel] ?: @"",
+        @"0",
+        frame,
+        frame,
+        hidden ? @"1" : @"0",
+        @"1",
+        DUIElementID(view, element),
+        [[view window] title] ?: @"",
+        @"medium",
+        nil]];
+    }
 }
 
 /* Toolbar items live in the window's decoration view, outside the content
@@ -1598,8 +1650,48 @@ static BOOL DUIViewTreeContains(NSView *view, void *ptr)
   return NO;
 }
 
+/* The element an id of DUIElementID stands for now, nil when it is gone. */
+- (id)elementForID:(NSString *)elementID
+{
+  NSArray *parts = [elementID componentsSeparatedByString: @":"];
+  if ([parts count] != 3) return nil;
+  NSView *view = [self objectForID:
+    [@"objc:" stringByAppendingString: [parts objectAtIndex: 1]]];
+  if (![view isKindOfClass: [NSView class]]) return nil;
+  for (id element in DUIElementsOfView(view))
+    if ([DUIElementID(view, element) isEqualToString: elementID])
+      return element;
+  return nil;
+}
+
+/* The menu a right click on obj opens: a view's own, or for a part of a view
+ * the one the view gives for the middle of that part. */
+- (NSMenu *)contextMenuOfObject:(id)obj
+{
+  if ([obj isKindOfClass: [NSView class]])
+    return [obj menuForEvent: nil];
+  if (![obj respondsToSelector: @selector(accessibilityParent)]) return nil;
+
+  NSView *view = [obj accessibilityParent];
+  if (![view isKindOfClass: [NSView class]] || [view window] == nil) return nil;
+  NSRect frame = [obj accessibilityFrame];
+  NSRect middle = [[view window] convertRectFromScreen:
+    NSMakeRect(NSMidX(frame), NSMidY(frame), 0, 0)];
+  return [view menuForEvent:
+    [NSEvent mouseEventWithType: NSRightMouseDown
+                       location: middle.origin
+                  modifierFlags: 0
+                      timestamp: 0
+                   windowNumber: [[view window] windowNumber]
+                        context: nil
+                    eventNumber: 0
+                     clickCount: 1
+                       pressure: 1.0]];
+}
+
 - (id)objectForID:(NSString *)objID
 {
+  if ([objID hasPrefix: @"element:"]) return [self elementForID: objID];
   if (objID == nil || ![objID hasPrefix: @"objc:"]) return nil;
   unsigned long long ptrVal;
   NSScanner *scanner = [NSScanner scannerWithString: [objID substringFromIndex: 5]];
