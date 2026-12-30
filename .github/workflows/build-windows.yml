@@ -2,7 +2,7 @@ name: Build Gershwin System (Windows)
 
 # Builds the Gershwin System Domain for Windows: the patched GNUstep stack
 # (libobjc2, tools-make, libs-base, libs-gui, libs-back with the win32 server)
-# and the Workspace, inside an MSYS2 UCRT64 shell with the mingw-w64 clang
+# and Filer, inside an MSYS2 UCRT64 shell with the mingw-w64 clang
 # toolchain. Same scripts as the Unix builds: bootstrap.sh installs the
 # packages from Library/OSSupport/windows.txt, checkout.sh clones and pins the
 # sources, install-system-domain.sh builds into /System (a directory inside
@@ -98,7 +98,7 @@ jobs:
       # The core system (the patched GNUstep stack, WinUXTheme, the fonts, the
       # MinGW runtime DLLs and the fontconfig setup) is published on the
       # rolling "windows-system" release, named by the hash of everything
-      # that produced it, so the CI of gershwin-workspace and the other
+      # that produced it, so the CI of gershwin-filer and the other
       # components downloads it instead of building the stack every time.
       - name: Package the core system
         run: |
@@ -127,11 +127,11 @@ jobs:
           }
           gh release upload windows-system $asset --repo $env:GITHUB_REPOSITORY --clobber
 
-      - name: Build workspace
-        run: make workspace
+      - name: Build Filer
+        run: make filer
 
-      # Again after the workspace: it brings DLLs of its own (libarchive),
-      # and the Workspace.cmd launcher is only written once the app exists.
+      # Again after Filer: it may need DLLs the core system does not, and the
+      # Filer.cmd launcher is only written once the app exists.
       - name: Bundle the runtime
         run: sh ./Library/Scripts/windows-bundle-runtime.sh
 

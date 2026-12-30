@@ -1,5 +1,5 @@
 #!/bin/sh
-# windows-wine-test.sh - run the Windows build of the Workspace under Wine.
+# windows-wine-test.sh - run the Windows build of Filer under Wine.
 #
 # A lightweight check of the Windows build on a Unix machine, with no
 # Windows anywhere: Wine runs the mingw-w64 binaries directly, and the
@@ -9,7 +9,7 @@
 #
 # Needs a 64-bit wine; without a DISPLAY it runs itself under xvfb-run when
 # that is installed. The screenshot needs ImageMagick's "import". Exit 0
-# when the Workspace is still running after the given seconds (45 by
+# when Filer is still running after the given seconds (45 by
 # default), 1 otherwise, with the app's output in <screenshot dir>/wine-*.log.
 #
 # Two things differ from a real Windows: Wine's mailslots do not carry
@@ -22,7 +22,7 @@ set -e
 [ $# -ge 1 ] || { echo "usage: $0 <System dir or zip> [seconds] [screenshot.png]" >&2; exit 2; }
 SRC="$1"
 SECONDS_TO_WAIT="${2:-45}"
-SHOT="${3:-$PWD/workspace-wine.png}"
+SHOT="${3:-$PWD/filer-wine.png}"
 OUT="$(cd "$(dirname "$SHOT")" && pwd)"
 
 command -v wine >/dev/null 2>&1 || { echo "wine is not installed" >&2; exit 2; }
@@ -30,7 +30,7 @@ if [ -z "$DISPLAY" ]; then
   if command -v xvfb-run >/dev/null 2>&1; then
     exec xvfb-run -a -s "-screen 0 1280x800x24" "$0" "$@"
   fi
-  echo "No DISPLAY and no xvfb-run; the Workspace needs a display." >&2
+  echo "No DISPLAY and no xvfb-run; Filer needs a display." >&2
   exit 2
 fi
 
@@ -45,7 +45,7 @@ case "$SRC" in
   *)
     SYSTEM="$(cd "$SRC" && pwd)" ;;
 esac
-[ -x "$SYSTEM/Applications/Workspace.app/Workspace.exe" ] || { echo "No Workspace.exe under $SYSTEM" >&2; exit 2; }
+[ -x "$SYSTEM/Applications/Filer.app/Filer.exe" ] || { echo "No Filer.exe under $SYSTEM" >&2; exit 2; }
 
 export WINEPREFIX="$WORK/prefix" WINEARCH=win64 WINEDEBUG="${WINEDEBUG:--all}"
 # No Mono or Gecko installation prompts on the fresh prefix.
@@ -55,8 +55,8 @@ export WINEPATH="$(winepath -w "$SYSTEM/Library/Tools")"
 cd "$SYSTEM"
 
 # Distributed Objects over TCP: gdomap is the name server, gdnc the
-# notification center the Workspace must reach at startup. Both are started
-# here rather than left to the Workspace, which would give up on them before
+# notification center Filer must reach at startup. Both are started
+# here rather than left to Filer, which would give up on them before
 # their registration through Wine's network stack is done.
 # gdomap listens on port 538, which is privileged on Linux: run this as
 # root, or let users bind it first with
@@ -79,20 +79,20 @@ sleep 8
 echo "gdomap addresses: $(tr '\n' ';' < "$WORK/gdomap-addresses")"
 echo "gdomap lookup of gdnc: $(wine Library/Tools/gdomap.exe -L gdnc -H 127.0.0.1 2>&1 | tr -d '\r' | tail -1)"
 
-echo "Starting the Workspace under $(wine --version 2>/dev/null)..."
-wine Applications/Workspace.app/Workspace.exe > "$OUT/wine-stdout.log" 2> "$OUT/wine-stderr.log" &
+echo "Starting Filer under $(wine --version 2>/dev/null)..."
+wine Applications/Filer.app/Filer.exe > "$OUT/wine-stdout.log" 2> "$OUT/wine-stderr.log" &
 PID=$!
 sleep "$SECONDS_TO_WAIT"
 
 if kill -0 "$PID" 2>/dev/null; then
-  echo "Workspace is still running after ${SECONDS_TO_WAIT}s."
+  echo "Filer is still running after ${SECONDS_TO_WAIT}s."
   if command -v import >/dev/null 2>&1; then
     import -window root "$SHOT" 2>/dev/null && echo "Screenshot: $SHOT"
   fi
   RC=0
 else
   wait "$PID" || true
-  echo "Workspace exited within ${SECONDS_TO_WAIT}s; last output:" >&2
+  echo "Filer exited within ${SECONDS_TO_WAIT}s; last output:" >&2
   tail -20 "$OUT/wine-stderr.log" >&2
   RC=1
 fi

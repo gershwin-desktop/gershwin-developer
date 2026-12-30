@@ -4,13 +4,13 @@
 # The binaries built on Windows load DLLs from the MSYS2 toolchain (the C++
 # runtime for libobjc2's exception handling, libffi, libxml2, gnutls, icu,
 # cairo, freetype, fontconfig, the image libraries, ...), which a stock
-# Windows machine does not have. Run after "make workspace", inside the same
+# Windows machine does not have. Run after "make filer", inside the same
 # UCRT64 shell, this copies every such DLL that any .exe or .dll under
 # /System needs into /System/Library/Tools, next to GNUstep's own DLLs (on
 # Windows tools-make puts the DLLs where the tools are, so one directory on
 # PATH resolves everything), bundles a fontconfig configuration that finds
 # the Windows fonts and the Gershwin fonts without any MSYS2 paths, and
-# writes a Workspace.cmd launcher at the top of /System that puts the
+# writes a Filer.cmd launcher at the top of /System that puts the
 # Tools directory on PATH, the one thing the tree needs from its environment.
 set -e
 
@@ -81,16 +81,16 @@ cat > "$FC/fonts.conf" <<'CONF'
 </fontconfig>
 CONF
 
-if [ -x /System/Applications/Workspace.app/Workspace.exe ]; then
+if [ -x /System/Applications/Filer.app/Filer.exe ]; then
 echo "Writing the launcher..."
 # CRLF for cmd.exe. %~dp0 is the directory this launcher lives in, with a
 # trailing backslash.
 printf '%s\r\n' \
   '@echo off' \
-  'rem Starts the Gershwin Workspace from this self-contained tree.' \
+  'rem Starts Filer from this self-contained tree.' \
   'set "PATH=%~dp0Library\Tools;%PATH%"' \
-  'start "" "%~dp0Applications\Workspace.app\Workspace.exe" %*' \
-  > /System/Workspace.cmd
+  'start "" "%~dp0Applications\Filer.app\Filer.exe" %*' \
+  > /System/Filer.cmd
 fi
 
 echo "Done."
