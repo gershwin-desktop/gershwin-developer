@@ -1,0 +1,69 @@
+diff --git a/Source/NSActionCell.m b/Source/NSActionCell.m
+index bb4e2bc2..21a1baf2 100644
+--- a/Source/NSActionCell.m
++++ b/Source/NSActionCell.m
+@@ -99,6 +99,12 @@ static Class controlClass;
+  */
+ - (void) setEnabled: (BOOL)flag
+ {
++  /* A cell that keeps its state looks the same: its control is not asked
++     to draw it again. */
++  if (_cell.is_disabled == !flag)
++    {
++      return;
++    }
+   _cell.is_disabled = !flag;
+   if (_control_view)
+     if ([_control_view isKindOfClass: controlClass])
+diff --git a/Source/NSButton.m b/Source/NSButton.m
+index 591d883d..8edf7b45 100644
+--- a/Source/NSButton.m
++++ b/Source/NSButton.m
+@@ -220,8 +220,14 @@ static id buttonCellClass = nil;
+  */
+ - (void) setState: (NSInteger)value
+ {
++  NSInteger was = [_cell state];
++
+   [_cell setState: value];
+-  [self setNeedsDisplay: YES];
++  /* The state a button already has needs no new drawing. */
++  if ([_cell state] != was)
++    {
++      [self setNeedsDisplay: YES];
++    }
+ }
+ 
+ /** <p>Returns the NSButtonCell's state.</p>
+diff --git a/Source/NSControl.m b/Source/NSControl.m
+index a372f191..b75c0053 100644
+--- a/Source/NSControl.m
++++ b/Source/NSControl.m
+@@ -163,15 +163,24 @@ static NSNotificationCenter *nc;
+ 
+ /**<p>Sets whether the NSControl's selected cell is enabled.
+    If flag is NO, this method abort the editing. This method marks self for
+-   display.</p><p>See Also: -isEnabled [NSCell-setEnabled:]</p>
++   display when the state changes.</p>
++   <p>See Also: -isEnabled [NSCell-setEnabled:]</p>
+  */
+ - (void) setEnabled: (BOOL)flag
+ {
+-  [[self selectedCell] setEnabled: flag];
++  NSCell *cell = [self selectedCell];
++  BOOL was = [cell isEnabled];
++
++  [cell setEnabled: flag];
+   if (!flag)
+     [self abortEditing];
+ 
+-  [self setNeedsDisplay: YES];
++  /* Toolbar and menu validation set the state they find after every event;
++     a control that already has it looks the same and is left alone. */
++  if (cell == nil || [cell isEnabled] != was)
++    {
++      [self setNeedsDisplay: YES];
++    }
+ }
+ 
+ /** <p>Returns the NSControl's selected cell.</p>

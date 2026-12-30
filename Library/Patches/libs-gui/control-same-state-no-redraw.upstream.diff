@@ -1,0 +1,133 @@
+diff --git a/Source/NSActionCell.m b/Source/NSActionCell.m
+index bb4e2bc2..21a1baf2 100644
+--- a/Source/NSActionCell.m
++++ b/Source/NSActionCell.m
+@@ -99,6 +99,12 @@ static Class controlClass;
+  */
+ - (void) setEnabled: (BOOL)flag
+ {
++  /* A cell that keeps its state looks the same: its control is not asked
++     to draw it again. */
++  if (_cell.is_disabled == !flag)
++    {
++      return;
++    }
+   _cell.is_disabled = !flag;
+   if (_control_view)
+     if ([_control_view isKindOfClass: controlClass])
+diff --git a/Source/NSButton.m b/Source/NSButton.m
+index 1b1074e2..936a4e28 100644
+--- a/Source/NSButton.m
++++ b/Source/NSButton.m
+@@ -217,8 +217,14 @@ static id buttonCellClass = nil;
+  */
+ - (void) setState: (NSInteger)value
+ {
++  NSInteger was = [_cell state];
++
+   [_cell setState: value];
+-  [self setNeedsDisplay: YES];
++  /* The state a button already has needs no new drawing. */
++  if ([_cell state] != was)
++    {
++      [self setNeedsDisplay: YES];
++    }
+ }
+ 
+ /** <p>Returns the NSButtonCell's state.</p>
+diff --git a/Source/NSControl.m b/Source/NSControl.m
+index f05f6e34..507bee24 100644
+--- a/Source/NSControl.m
++++ b/Source/NSControl.m
+@@ -157,15 +157,24 @@ static NSNotificationCenter *nc;
+ 
+ /**<p>Sets whether the NSControl's selected cell is enabled.
+    If flag is NO, this method abort the editing. This method marks self for
+-   display.</p><p>See Also: -isEnabled [NSCell-setEnabled:]</p>
++   display when the state changes.</p>
++   <p>See Also: -isEnabled [NSCell-setEnabled:]</p>
+  */
+ - (void) setEnabled: (BOOL)flag
+ {
+-  [[self selectedCell] setEnabled: flag];
++  NSCell *cell = [self selectedCell];
++  BOOL was = [cell isEnabled];
++
++  [cell setEnabled: flag];
+   if (!flag)
+     [self abortEditing];
+ 
+-  [self setNeedsDisplay: YES];
++  /* Toolbar and menu validation set the state they find after every event;
++     a control that already has it looks the same and is left alone. */
++  if (cell == nil || [cell isEnabled] != was)
++    {
++      [self setNeedsDisplay: YES];
++    }
+ }
+ 
+ /** <p>Returns the NSControl's selected cell.</p>
+diff --git a/Tests/gui/NSControl/enabledDisplay.m b/Tests/gui/NSControl/enabledDisplay.m
+new file mode 100644
+index 00000000..ca25fdec
+--- /dev/null
++++ b/Tests/gui/NSControl/enabledDisplay.m
+@@ -0,0 +1,58 @@
++/* Setting the enabled state a control already has asks for no display.
++   Validation (toolbars, menus) sets the state after every event, and a
++   control that is marked each time is drawn again for every key and every
++   step of a scroll wheel. */
++#import "Testing.h"
++#import <Foundation/NSAutoreleasePool.h>
++#import <AppKit/NSApplication.h>
++#import <AppKit/NSButton.h>
++#import <AppKit/NSCell.h>
++
++int
++main(int argc, const char **argv)
++{
++  CREATE_AUTORELEASE_POOL(arp);
++  START_SET("NSControl enabled display")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException])
++      SKIP("It looks like GNUstep backend is not yet installed")
++  NS_ENDHANDLER
++
++  {
++    NSButton *button = AUTORELEASE([[NSButton alloc]
++      initWithFrame: NSMakeRect(0, 0, 80, 24)]);
++
++    /* A cell that was drawn knows its control and tells it of changes. */
++    [[button cell] setControlView: button];
++    [button setEnabled: YES];
++    [button setNeedsDisplay: NO];
++    [button setEnabled: YES];
++    PASS(![button needsDisplay], "enabling an enabled control asks for no display");
++    [button setEnabled: NO];
++    PASS([button needsDisplay], "disabling an enabled control asks for display");
++    PASS(![button isEnabled], "the control is disabled");
++    [button setNeedsDisplay: NO];
++    [button setEnabled: NO];
++    PASS(![button needsDisplay], "disabling a disabled control asks for no display");
++    [button setEnabled: YES];
++    PASS([button needsDisplay], "enabling a disabled control asks for display");
++
++    [button setState: NSOffState];
++    [button setNeedsDisplay: NO];
++    [button setState: NSOffState];
++    PASS(![button needsDisplay], "the state a button has asks for no display");
++    [button setState: NSOnState];
++    PASS([button needsDisplay], "a new state asks for display");
++    [button setNeedsDisplay: NO];
++    /* Without mixed state every value above zero is "on". */
++    [button setState: 2];
++    PASS(![button needsDisplay], "a value that means the same state asks for no display");
++  }
++
++  END_SET("NSControl enabled display")
++  DESTROY(arp);
++  return 0;
++}
