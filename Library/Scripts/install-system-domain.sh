@@ -315,6 +315,12 @@ install_toolsmake() {
 }
 
 build_libobjc2() {
+  # A subclass whose library is initialized before its superclass's keeps
+  # getting the methods added to the superclass later (NetBSD's run-time
+  # linker orders underlinked libraries that way).
+  echo "Patching libobjc2..."
+  patch.sh libobjc2
+
   if [ "$WINDOWS" -eq 1 ]; then
     build_libobjc2_windows
     return
