@@ -1,0 +1,198 @@
+diff --git a/Source/NSClipView.m b/Source/NSClipView.m
+index 2eb919d0..77e7c3ac 100644
+--- a/Source/NSClipView.m
++++ b/Source/NSClipView.m
+@@ -307,12 +307,12 @@ static inline NSRect integralRect (NSRect rect, NSView *view)
+           /* Change coordinate system to the new one */
+           [super setBoundsOrigin: newBounds.origin];
+         
+-          /* Get the rectangle representing intersection in the new
+-             bounds (mainly to keep code readable) */
+-          intersection.origin.x -= dx;
+-          intersection.origin.y -= dy;
+-          // intersection.size is the same
+-          
++          /* The bounds are in the document's space, so the part that was
++             copied is the same rectangle before and after: it is what
++             both bounds show.  (It was moved by the scrolled distance
++             here once more, and the strip marked below was twice as deep
++             as the one that came into view.) */
++
+           /* Now mark everything which is outside intersection as
+              needing to be redrawn by hand.  NB: During simple usage -
+              scrolling in a single direction (left/rigth/up/down) -
+diff --git a/Tests/gui/NSClipView/scrollRedraw.m b/Tests/gui/NSClipView/scrollRedraw.m
+new file mode 100644
+index 00000000..aa87bcc5
+--- /dev/null
++++ b/Tests/gui/NSClipView/scrollRedraw.m
+@@ -0,0 +1,169 @@
++/* A clip view that copies on scroll asks its document for the strip that
++   came into view and no more. */
++#import "Testing.h"
++#include <math.h>
++#import <Foundation/NSAutoreleasePool.h>
++#import <Foundation/NSGeometry.h>
++#import <AppKit/NSApplication.h>
++#import <AppKit/NSBitmapImageRep.h>
++#import <AppKit/NSClipView.h>
++#import <AppKit/NSColor.h>
++#import <AppKit/NSGraphics.h>
++#import <AppKit/NSView.h>
++#import <AppKit/NSWindow.h>
++
++/* A document of bands ten points high, each in the gray of its number. */
++@interface Document : NSView
++{
++@public
++  NSRect drawn;
++  BOOL flipped;
++}
++@end
++
++static CGFloat
++GrayOfBand(int band)
++{
++  return (band % 11) / 10.0;
++}
++
++@implementation Document
++- (BOOL) isFlipped
++{
++  return flipped;
++}
++- (void) drawRect: (NSRect)rect
++{
++  int band;
++
++  drawn = NSUnionRect(drawn, rect);
++  for (band = (int)floor(NSMinY(rect) / 10); band * 10 < NSMaxY(rect); band++)
++    {
++      [[NSColor colorWithCalibratedWhite: GrayOfBand(band) alpha: 1.0] set];
++      NSRectFill(NSIntersectionRect(rect,
++        NSMakeRect(NSMinX(rect), band * 10, NSWidth(rect), 10)));
++    }
++}
++@end
++
++/* Whether every band the clip view shows has its own gray on the screen. */
++static BOOL
++ShowsItsBands(NSClipView *clip, Document *doc)
++{
++  NSRect visible = [clip documentVisibleRect];
++  NSBitmapImageRep *rep;
++  BOOL right = YES;
++  int band;
++
++  [doc lockFocus];
++  rep = AUTORELEASE([[NSBitmapImageRep alloc] initWithFocusedViewRect: visible]);
++  [doc unlockFocus];
++  for (band = (int)ceil(NSMinY(visible) / 10);
++    (band + 1) * 10 <= NSMaxY(visible); band++)
++    {
++      CGFloat middle = band * 10 + 5 - NSMinY(visible);
++      /* The bitmap's first row is the top of the view. */
++      NSInteger y = doc->flipped ? middle : NSHeight(visible) - middle;
++      NSColor *c = [[rep colorAtX: [rep pixelsWide] / 2
++                                y: y * [rep pixelsHigh] / NSHeight(visible)]
++        colorUsingColorSpaceName: NSCalibratedWhiteColorSpace];
++
++      if (c == nil || fabs([c whiteComponent] - GrayOfBand(band)) > 0.03)
++        {
++          right = NO;
++        }
++    }
++  return right;
++}
++
++int
++main(int argc, const char **argv)
++{
++  CREATE_AUTORELEASE_POOL(arp);
++  START_SET("NSClipView scroll redraw")
++
++  NS_DURING
++    [NSApplication sharedApplication];
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException])
++      SKIP("It looks like GNUstep backend is not yet installed")
++  NS_ENDHANDLER
++
++  NS_DURING
++    {
++      NSWindow *w = AUTORELEASE([[NSWindow alloc]
++        initWithContentRect: NSMakeRect(0, 0, 100, 100)
++                  styleMask: NSWindowStyleMaskBorderless
++                    backing: NSBackingStoreBuffered
++                      defer: NO]);
++      NSClipView *clip = AUTORELEASE([[NSClipView alloc]
++        initWithFrame: NSMakeRect(0, 0, 100, 100)]);
++      Document *doc = AUTORELEASE([[Document alloc]
++        initWithFrame: NSMakeRect(0, 0, 400, 1000)]);
++
++      Document *upright = AUTORELEASE([[Document alloc]
++        initWithFrame: NSMakeRect(0, 0, 400, 1000)]);
++
++      doc->flipped = YES;
++      [w setContentView: clip];
++      [clip setDocumentView: doc];
++      [clip setCopiesOnScroll: YES];
++      [w orderFront: nil];
++      [w display];
++      PASS(ShowsItsBands(clip, doc), "the document is drawn");
++
++      doc->drawn = NSZeroRect;
++      [clip scrollToPoint: NSMakePoint(0, 30)];
++      [w displayIfNeeded];
++      PASS(NSEqualRects(doc->drawn, NSMakeRect(0, 100, 100, 30)),
++        "scrolling down draws the strip that came into view");
++      PASS(ShowsItsBands(clip, doc), "and the rest is where it belongs");
++
++      doc->drawn = NSZeroRect;
++      [clip scrollToPoint: NSMakePoint(0, 10)];
++      [w displayIfNeeded];
++      PASS(NSEqualRects(doc->drawn, NSMakeRect(0, 10, 100, 20)),
++        "scrolling up draws the strip that came into view");
++      PASS(ShowsItsBands(clip, doc), "and the rest is where it belongs");
++
++      doc->drawn = NSZeroRect;
++      [clip scrollToPoint: NSMakePoint(40, 10)];
++      [w displayIfNeeded];
++      PASS(NSEqualRects(doc->drawn, NSMakeRect(100, 10, 40, 100)),
++        "scrolling sideways draws the strip that came into view");
++
++      doc->drawn = NSZeroRect;
++      [clip scrollToPoint: NSMakePoint(40, 500)];
++      [w displayIfNeeded];
++      PASS(NSEqualRects(doc->drawn, NSMakeRect(40, 500, 100, 100)),
++        "a scroll farther than the view draws all of it");
++      PASS(ShowsItsBands(clip, doc), "and all of it is right");
++
++      /* Two scrolls before the window is drawn once. */
++      [clip scrollToPoint: NSMakePoint(40, 520)];
++      [clip scrollToPoint: NSMakePoint(40, 490)];
++      [w displayIfNeeded];
++      PASS(ShowsItsBands(clip, doc), "two scrolls and one drawing show the right bands");
++
++      [clip setDocumentView: upright];
++      [w display];
++      upright->drawn = NSZeroRect;
++      [clip scrollToPoint: NSMakePoint(0, 30)];
++      [w displayIfNeeded];
++      PASS(NSEqualRects(upright->drawn, NSMakeRect(0, 100, 100, 30)),
++        "a document that is not flipped draws the strip that came into view");
++      PASS(ShowsItsBands(clip, upright), "and the rest is where it belongs");
++      [clip scrollToPoint: NSMakePoint(0, 10)];
++      [w displayIfNeeded];
++      PASS(ShowsItsBands(clip, upright), "also after scrolling back");
++    }
++  NS_HANDLER
++    if ([[localException name] isEqualToString: NSInternalInconsistencyException]
++      || [[localException name] isEqualToString: @"NSWindowServerCommunicationException"])
++      SKIP("No display available")
++  NS_ENDHANDLER
++
++  END_SET("NSClipView scroll redraw")
++  DESTROY(arp);
++  return 0;
++}

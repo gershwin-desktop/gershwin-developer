@@ -1,0 +1,23 @@
+diff --git a/Source/NSClipView.m b/Source/NSClipView.m
+index bba13f9d..d1c1e619 100644
+--- a/Source/NSClipView.m
++++ b/Source/NSClipView.m
+@@ -307,12 +307,12 @@ static inline NSRect integralRect (NSRect rect, NSView *view)
+           /* Change coordinate system to the new one */
+           [super setBoundsOrigin: newBounds.origin];
+         
+-          /* Get the rectangle representing intersection in the new
+-             bounds (mainly to keep code readable) */
+-          intersection.origin.x -= dx;
+-          intersection.origin.y -= dy;
+-          // intersection.size is the same
+-          
++          /* The bounds are in the document's space, so the part that was
++             copied is the same rectangle before and after: it is what
++             both bounds show.  (It was moved by the scrolled distance
++             here once more, and the strip marked below was twice as deep
++             as the one that came into view.) */
++
+           /* Now mark everything which is outside intersection as
+              needing to be redrawn by hand.  NB: During simple usage -
+              scrolling in a single direction (left/rigth/up/down) -
