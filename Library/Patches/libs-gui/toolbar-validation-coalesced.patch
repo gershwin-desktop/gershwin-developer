@@ -1,0 +1,146 @@
+diff --git a/Source/NSToolbar.m b/Source/NSToolbar.m
+index 95ea0f0d..065912f7 100644
+--- a/Source/NSToolbar.m
++++ b/Source/NSToolbar.m
+@@ -63,6 +63,9 @@ static const int current_version = 1;
+ 
+ // Validation stuff
+ static const unsigned int ValidationInterval = 4;
++/* How long the validation that follows a stream of events (wheel steps,
++   mouse movement, a key that repeats) may wait for the stream to go on. */
++static const NSTimeInterval CoalescedValidationDelay = 0.1;
+ @class GSValidationCenter; // Mandatory because the interface is declared later
+ static GSValidationCenter *vc = nil;
+ 
+@@ -126,6 +129,7 @@ static GSValidationCenter *vc = nil;
+   NSTrackingRectTag _trackingRect;
+   NSMutableArray *_observers;
+   NSTimer *_validationTimer;
++  NSTimer *_coalescedTimer;
+   BOOL _inside;
+   BOOL _validating;
+ }
+@@ -135,6 +139,8 @@ static GSValidationCenter *vc = nil;
+ - (NSWindow *) window;
+ - (void) setWindow: (NSWindow *)window;
+ - (void) validate;
++- (void) validateSoon;
++- (void) coalescedValidate: (NSTimer *)timer;
+ - (void) scheduledValidate;
+ - (void) clean;
+ 
+@@ -207,6 +213,8 @@ static GSValidationCenter *vc = nil;
+       [_validationTimer invalidate];
+       _validationTimer = nil;
+     }
++  [_coalescedTimer invalidate];
++  _coalescedTimer = nil;
+ 
+   [nc removeObserver: vc
+ 		name: NSWindowWillCloseNotification
+@@ -292,9 +300,71 @@ static GSValidationCenter *vc = nil;
+     }
+ }
+ 
++/* Whether an event is one of a stream that arrives many times a second
++   while the user does one thing. */
++static BOOL
++EventIsOneOfAStream(NSEvent *event)
++{
++  switch ([event type])
++    {
++      case NSScrollWheel:
++      case NSMouseMoved:
++      case NSLeftMouseDragged:
++      case NSRightMouseDragged:
++      case NSOtherMouseDragged:
++      case NSPeriodic:
++      case NSCursorUpdate:
++        return YES;
++      case NSKeyDown:
++        return [event isARepeat];
++      default:
++        return NO;
++    }
++}
++
+ - (void) windowDidUpdate: (NSNotification *)notification
+ {
+-  // Validate the toolbar for each update of the window.
++  /* The window updates after every event.  A click, a key or anything the
++     application does is validated at once.  The steps of a scroll wheel,
++     the movements of the mouse and the repeats of a held key come by the
++     hundred, and asking every item's target after each of them is the
++     larger part of the cost of scrolling; they are answered by one
++     validation shortly after. */
++  if (EventIsOneOfAStream([NSApp currentEvent]))
++    {
++      [self validateSoon];
++    }
++  else
++    {
++      [_coalescedTimer invalidate];
++      _coalescedTimer = nil;
++      [self validate];
++    }
++}
++
++- (void) validateSoon
++{
++  if (_coalescedTimer != nil)
++    {
++      return;
++    }
++  _coalescedTimer =
++    [NSTimer timerWithTimeInterval: CoalescedValidationDelay
++			    target: self
++			  selector: @selector(coalescedValidate:)
++			  userInfo: nil
++			   repeats: NO];
++  [[NSRunLoop currentRunLoop] addTimer: _coalescedTimer
++			       forMode: NSDefaultRunLoopMode];
++  [[NSRunLoop currentRunLoop] addTimer: _coalescedTimer
++			       forMode: NSEventTrackingRunLoopMode];
++  [[NSRunLoop currentRunLoop] addTimer: _coalescedTimer
++			       forMode: NSModalPanelRunLoopMode];
++}
++
++- (void) coalescedValidate: (NSTimer *)timer
++{
++  _coalescedTimer = nil;
+   [self validate];
+ }
+ 
+diff --git a/Source/NSToolbarItem.m b/Source/NSToolbarItem.m
+index 9cb2f464..82ff9be7 100644
+--- a/Source/NSToolbarItem.m
++++ b/Source/NSToolbarItem.m
+@@ -1343,6 +1343,15 @@ NSString *GSMovableToolbarItemPboardType = @"GSMovableToolbarItemPboardType";
+ 
+ - (void) setImage: (NSImage *)image
+ {
++  /* A validation method that names the image of the item's state sets the
++     same image after every event; nothing changes then. */
++  if (image == _image
++    && ([(GSToolbarButton*)_backView image] == image
++      || [[self toolbar] displayMode] == NSToolbarDisplayModeLabelOnly))
++    {
++      return;
++    }
++
+   ASSIGN(_image, image);  
+       
+   [_image setScalesWhenResized: YES];
+@@ -1359,6 +1368,12 @@ NSString *GSMovableToolbarItemPboardType = @"GSMovableToolbarItemPboardType";
+ 
+ - (void) setLabel: (NSString *)label
+ {
++  /* Setting the label it has must not lay the whole toolbar out again. */
++  if (label == _label || (label != nil && [_label isEqualToString: label]))
++    {
++      return;
++    }
++
+   ASSIGN(_label, label);
+   
+   if (!_view)
