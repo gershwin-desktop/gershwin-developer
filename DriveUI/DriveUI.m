@@ -188,7 +188,7 @@ static void WriteAll(int fd, const char *bytes)
       /* send() with MSG_NOSIGNAL instead of write(): writing to a client that
        * timed out and closed its socket raises SIGPIPE, and if the ignore
        * disposition has been reset by some library the app dies mid-reply
-       * (the Workspace crash under repeated window_placement runs). */
+       * (Filer crash under repeated window_placement runs). */
 #ifdef MSG_NOSIGNAL
       ssize_t w = send(fd, bytes + off, len - off, MSG_NOSIGNAL);
 #else
@@ -256,9 +256,9 @@ static void WriteAll(int fd, const char *bytes)
               /* Fast path: the "app" identity query is a pure function of the
                * process and never touches AppKit, so answer it HERE on the
                * server thread.  Posting it to the main thread would stall it
-               * whenever the main thread is busy (e.g. the Workspace doing a
+               * whenever the main thread is busy (e.g. Filer doing a
                * long synchronous operation), which made run_uitest fail with
-               * 'Workspace not running (DriveUI bundle not loaded?)' even
+               * 'Filer not running (DriveUI bundle not loaded?)' even
                * though the app was fine.
                *
                * Use the name cached at bundle init (see init) - calling
@@ -588,7 +588,7 @@ static void WriteAll(int fd, const char *bytes)
                       {
                         enabled = [(NSView *)obj isHidden] ? 0 : 1;
                       }
-                    /* Icon views (DockIcon in the Workspace Dock) expose their
+                    /* Icon views (those of a Dock) expose their
                      * docked state via -isDocked; surface it for assertions. */
                     if ([obj respondsToSelector: @selector(isDocked)])
                       {
@@ -597,7 +597,7 @@ static void WriteAll(int fd, const char *bytes)
                           state = [d boolValue] ? 1 : 0;
                         } @catch (NSException *e) { }
                       }
-                    /* File icons (FSNIcon) keep their selection as -isSelected;
+                    /* File icons keep their selection as -isSelected;
                      * a selected icon's label editor can be torn down by a
                      * window resize while the icon stays selected, so only this
                      * flag tells a script what the user actually sees. */
@@ -808,7 +808,7 @@ static void WriteAll(int fd, const char *bytes)
                        * action runs, another thread can get the same number
                        * from open(), socket() or XOpenDisplay(), and closing
                        * it a second time would cut that connection (this is
-                       * how the Workspace lost its X connections in the UI
+                       * how Filer lost its X connections in the UI
                        * tests). */
                       WriteAll(fd, "ok\n");
                       close(fd);
@@ -1242,8 +1242,8 @@ static NSString *ShortcutForItem(NSMenuItem *item)
             text = ph;
         }
       } else if ([view isKindOfClass: [NSTextView class]]) {
-        /* Text views (plain NSTextView or subclasses such as the Workspace
-         * CompletionField) expose their contents via -string, not -stringValue;
+        /* Text views (plain NSTextView or subclasses such as Filer's
+         * GWCompletionEditor) expose their contents via -string, not -stringValue;
          * without this branch they match nothing and stay invisible to
          * `assert text contains` even while their text is on screen. */
         text = [(NSTextView *)view string] ?: @"";
@@ -1254,12 +1254,12 @@ static NSString *ShortcutForItem(NSMenuItem *item)
         id s = [view performSelector: @selector(stringValue)];
         if (s && [s isKindOfClass: [NSString class]]) text = s;
       } else if ([view respondsToSelector: @selector(appName)]) {
-        /* Icon views (e.g. DockIcon in the Workspace Dock) identify
+        /* Icon views (those of a Dock) identify
          * themselves by their app name; expose it as the searchable text. */
         id n = [view performSelector: @selector(appName)];
         if (n && [n isKindOfClass: [NSString class]] && [n length] > 0) text = n;
       } else if ([view respondsToSelector: @selector(node)]) {
-        /* File icons (FSNIcon in Workspace viewers and the Desktop) draw their
+        /* File icons draw their
          * label themselves, so they carry no title; the on-disk name of the
          * node they show is what a script needs to address one icon. */
         id node = [view performSelector: @selector(node)];

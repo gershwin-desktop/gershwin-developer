@@ -6,7 +6,7 @@
 
 /* LD_PRELOAD diagnostic for the UI test CI (see run-uitests.sh).
  *
- * Workspace dies when one of its X server connections has its descriptor
+ * Filer dies when one of its X server connections has its descriptor
  * closed underneath it by some other code in the process; Xlib then only
  * reports "X connection broken" and exits, which names the victim but not the
  * culprit.  Xlib closes its own connections through libxcb, so any other

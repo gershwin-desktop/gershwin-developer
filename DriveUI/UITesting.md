@@ -23,13 +23,12 @@ cd DriveUI/uitest/Tests && gnustep-tests .
 
 # Run one script by hand:
 /System/Library/Tools/run_uitest \
-  /Developer/Library/Sources/gershwin-workspace/Tests/about_this_computer.uitest
+  /Developer/Library/Sources/gershwin-components/Menu/Tests/menu_checkmark.uitest
 ```
 
 Scripts live in the `Tests/` directory of the repository that owns the
-component they test (Menu tests in `gershwin-components/Menu/Tests/`, Workspace
-tests in `gershwin-workspace/Tests/`, the UITest language test in the harness
-dir).  The driver finds them all; to run a specific repository's scripts
+component they test (Menu tests in `gershwin-components/Menu/Tests/`, the UITest language test in
+the harness dir; Filer's own suites are ObjectTesting tests).  The driver finds them all; to run a specific repository's scripts
 directly, point `UITEST_SEARCH_DIRS` at its `Tests/` directory (see
 [Selecting scripts](#44-selecting-scripts)).
 
@@ -125,35 +124,24 @@ gershwin-components/Menu/Tests/          <- Menu.app tests, next to Menu/
   heavy/                       <- gated, see below
     chrome_shortcuts.uitest
     viking_about.uitest
-
-gershwin-workspace/Tests/                <- Workspace/Dock tests
-  about_this_computer.uitest
-  ueber_diesen_computer.uitest
-  navigation.uitest
-  find.uitest
-  preferences.uitest
-  window_placement.uitest
-  views.uitest
-  dock_pin_unpin.uitest
 ```
 
 A repository that only ships `.uitest` scripts needs nothing but the scripts:
 no `TestInfo`, no makefiles, no source files.  The cross-repo driver and the
 canonical harness find them automatically (see [Adding tests](#7-adding-tests-to-a-repository)).
 
-The two `.uitest`-only directories above (`Menu/Tests/`, `workspace/Tests/`)
-are invisible to `gnustep-tests` itself (they contain no `.m` sources and no
-`TestInfo`); the harness picks them up through `UITEST_SEARCH_DIRS`.
+A `.uitest`-only directory such as `Menu/Tests/` above is invisible to
+`gnustep-tests` itself (it contains no `.m` sources and no `TestInfo`); the
+harness picks it up through `UITEST_SEARCH_DIRS`.
 
 ### 2.2 Grouping
 
 The harness groups scripts by the directory they sit in and reports each
 directory as one set, keyed by the path relative to `/Developer/Library/Sources`
 (so equally named directories in different repositories never merge in the
-log).  With the layout above, running the full suite reports four groups:
+log).  With the layout above, running the full suite reports three groups:
 `gershwin-components/DriveUI/uitest/Tests/control`,
-`gershwin-components/Menu/Tests` (plus its `heavy` group),
-`gershwin-components/Menu/Tests/heavy`, and `gershwin-workspace/Tests`.
+`gershwin-components/Menu/Tests` and `gershwin-components/Menu/Tests/heavy`.
 Grouping is by directory; the directory name *is* the group name.
 
 ### 2.3 The `heavy` gate
@@ -180,22 +168,22 @@ for testing.
 ### 3.1 Conventions
 
 - **Be self-healing.**  Tests run repeatedly on a live desktop.  A test
-  should undo what it does (close windows, unpin icons, quit apps it
+  should undo what it does (close windows, quit apps it
   launched) and tolerate leftovers from an earlier interrupted run.  See the
-  start of `dock/dock_pin_unpin.uitest` for the pattern:
+  start of `gershwin-components/Menu/Tests/search_launch_processes.uitest` for
+  the pattern:
 
   ```text
-  # Self-healing start: if a previous run left Processes pinned, unpin it first.
-  if icon "Processes" docked
-    context menu "Processes" "Remove from Dock"
-    wait 500ms
+  # Self-healing start: if a previous run left Processes running, quit it first.
+  if application "Processes"
+    activate application "Processes"
+    press "Alt+Q"
+    wait until not exists application "Processes" timeout 10s
   end
   ```
 
 - **Write titles in English.**  Titles are matched against the app's own
   translations, so an English-written script drives a German UI unchanged.
-  Both `about_this_computer.uitest` and `ueber_diesen_computer.uitest` test
-  the same panel.
 
 - **Verify, don't just act.**  After every action that should have a visible
   result, `wait until` and `assert` it.  A script that only performs actions
@@ -212,10 +200,9 @@ for testing.
   (`click`, `wait until`, `assert`, `hover`, `clear`, `scroll`, `drag`, `if`),
   e.g. `click button "OK" in window "Save As"`.
 
-- **Name the target.**  `activate application "Workspace"` selects the target
-  for later commands.  Menu actions on the global menu bar and Dock icon
-  actions need the frontmost context to be right - see the Dock script, which
-  switches to Workspace before touching the Dock.
+- **Name the target.**  `activate application "Filer"` selects the target
+  for later commands.  Menu actions on the global menu bar need the frontmost
+  context to be right.
 
 ### 3.2 Test-oriented commands
 
@@ -230,8 +217,8 @@ run "/System/Applications/Utilities/Processes.app/Processes"
 ```
 
 Opens the frontmost app's `Tools/Run...` dialog, types the command, and
-presses Return.  The Run dialog belongs to Workspace, so `activate
-application "Workspace"` first when it is not already the target.
+presses Return.  The Run dialog belongs to Filer, so `activate
+application "Filer"` first when it is not already the target.
 
 `run` cannot confirm what the dialog launched, so do not build fixtures on it:
 create them with `shell`, which runs the command in the harness and fails the
@@ -253,10 +240,10 @@ shell "/System/Applications/Utilities/Profiler.app/Profiler ${testdir}/Fixtures/
 **The global menu bar (Menu.app)**
 
 ```text
-select global menu "Workspace/About This Computer"   # click through Menu.app
+select global menu "Filer/Preferences..."   # click through Menu.app
 assert menu bar "Ablage"                             # top-level item present
 assert not menu bar "Edit"                           # ...or absent
-wait until menu bar "Workspace"
+wait until menu bar "Filer"
 ```
 
 `assert menu bar` / `wait until menu bar` inspect the *global* menu bar that
@@ -321,45 +308,12 @@ clicks its close, minimize or zoom button where the window manager placed it.  S
 `gershwin-windowmanager/Tests/window_snap.uitest` for window snapping and
 `control/window_decorations.uitest` for the commands themselves.
 
-**Dock icons**
+**Icons**
 
-```text
-assert icon "Processes" docked
-assert not icon "Processes" docked
-context menu "Processes" "Keep in Dock"
-context menu "Processes" "Remove from Dock"
-```
-
-The Dock lives inside Workspace; `context menu` on an icon opens its
-contextual menu and selects an item.
-
-### 3.3 A complete annotated example
-
-`dock/dock_pin_unpin.uitest` (trimmed):
-
-```text
-launch application "Processes"          # start the app under test
-activate application "Workspace"        # Dock lives in Workspace
-wait until icon "Processes"             # let the Dock catch up
-
-if icon "Processes" docked              # self-healing: unpin leftovers
-  context menu "Processes" "Remove from Dock"
-  wait 500ms
-end
-
-context menu "Processes" "Keep in Dock"
-assert icon "Processes" docked          # pinning worked
-
-activate application "Processes"
-select menu "Processes/Quit Processes"  # quit the app ...
-wait until not exists window "Process monitor"
-activate application "Workspace"
-assert icon "Processes" docked          # ... but the pinned icon stays
-
-context menu "Processes" "Remove from Dock"
-wait until not exists icon "Processes"  # with the app gone, unpinning removes it
-assert not exists icon "Processes"
-```
+`icon "NAME"` addresses a view that stands for one application or file: one
+that answers `-appName` or `-node`.  Filer draws its Dock and its icon views
+as one view each, so their icons cannot be addressed this way; drive Filer
+through its menus and check the result with `shell` or the X display.
 
 ## 4. Running tests
 
@@ -367,7 +321,7 @@ assert not exists icon "Processes"
 
 ```sh
 /System/Library/Tools/run_uitest \
-  /Developer/Library/Sources/gershwin-workspace/Tests/about_this_computer.uitest
+  /Developer/Library/Sources/gershwin-components/Menu/Tests/menu_checkmark.uitest
 ```
 
 Exit code 0 means every command succeeded.  The command log goes to stderr;
@@ -396,7 +350,7 @@ the cross-repo driver below - it sets `UITEST_SEARCH_DIRS` to every repository's
 
 ```sh
 /Developer/Library/Sources/run-tests.sh                # every gershwin-* repo
-/Developer/Library/Sources/run-tests.sh gershwin-workspace   # one repo
+/Developer/Library/Sources/run-tests.sh gershwin-components   # one repo
 ```
 
 The driver is the one place that knows the repository layout.  It collects
@@ -413,7 +367,7 @@ exports it; when unset the harness falls back to its own `$GSTESTROOT` (the
 harness directory, which today only holds the `control/` language test).
 
 ```sh
-UITEST_SEARCH_DIRS=/Developer/Library/Sources/gershwin-workspace/Tests gnustep-tests .
+UITEST_SEARCH_DIRS=/Developer/Library/Sources/gershwin-components/Menu/Tests gnustep-tests .
 ```
 
 Point it at a single group folder to run only that group:
@@ -433,15 +387,15 @@ full `UI_TEST_LEVEL=full` run may approach this; raise it with
 The harness guards every script against runaway desktop processes.  It has
 caught two real bugs this way: a Menu.app spin (an evdev fd left with
 `POLLERR|POLLHUP` on a deleted input device made `poll()` return instantly,
-busy-looping at ~190% CPU) and a Workspace run-loop busy-cycle (`poll()` with
+busy-looping at ~190% CPU) and a Filer run-loop busy-cycle (`poll()` with
 a 0 ms timeout thousands of times per second, ~20% CPU).
 
-- **During a script** the harness samples Menu.app, Workspace and the `run_uitest`
+- **During a script** the harness samples Menu.app, Filer and the `run_uitest`
   runner once per second and aborts the script if one stays above
   `UITEST_CPU_THRESHOLD` (default 90%) for `UITEST_CPU_SAMPLES` (default 5)
   consecutive samples.  On trigger it terminates the script, fails the test,
   and dumps the culprit's stack for diagnosis.
-- **Between scripts** it verifies the desktop settles: Menu.app and Workspace
+- **Between scripts** it verifies the desktop settles: Menu.app and Filer
   must stay below `UITEST_CPU_IDLE` (default 15%) for three consecutive
   samples, otherwise the test fails with a diagnostic - this catches a
   busy-loop that persists with no test driving it.
@@ -486,7 +440,7 @@ failed *file* (the harness itself crashed) are both real problems.
 - Missing environment or an optional tool -> the whole suite is skipped: no
   `$DISPLAY`, or `run_uitest` not installed, produce a single skipped
   "prerequisites" set.
-- Hard prerequisites missing on a live desktop (Menu.app or Workspace not
+- Hard prerequisites missing on a live desktop (Menu.app or Filer not
   running) -> reported as failed tests: on a running desktop those processes
   are always present, so their absence is a regression, not a reason to skip.
 - The `heavy` group is skipped unless `UI_TEST_LEVEL=full`.
@@ -529,7 +483,7 @@ which `gnustep-tests` changes while building and running.
 ### 6.4 Inside `uitest_tests.m`
 
 1. **Prerequisites set** - skip the suite on missing `$DISPLAY` or
-   `run_uitest`; fail on missing Menu.app / Workspace.
+   `run_uitest`; fail on missing Menu.app / Filer.
 2. **Discovery** - walk every `UITEST_SEARCH_DIRS` entry recursively for
    `*.uitest` files.
 3. **Grouping** - key scripts by their path relative to
@@ -551,8 +505,8 @@ which `gnustep-tests` changes while building and running.
    `.gitignore`.
 4. Run the suite: `UITEST_SEARCH_DIRS=<repo>/Tests gnustep-tests .` from
    `DriveUI/uitest/Tests`, or just `run-tests.sh <repo>`.
-5. Never kill the Workspace process from a test - it supervises the session
-   and killing it logs the desktop out.  Menu.app may be restarted; Workspace
+5. Never kill Filer process from a test - it supervises the session
+   and killing it logs the desktop out.  Menu.app may be restarted; Filer
    must not.
 
 ## 8. Troubleshooting
@@ -560,8 +514,8 @@ which `gnustep-tests` changes while building and running.
 | Symptom | Likely cause |
 |---|---|
 | Suite reports a single skipped "prerequisites" set | No `$DISPLAY` in the environment, or `run_uitest` not installed. Run from a desktop session. |
-| `application 'Menu' not running (DriveUI bundle not loaded?)` | The app was started without the DriveUI bundle (`GSAppKitUserBundles`), or its per-PID socket is stale. Restart the app (Menu may be restarted; Workspace must not). |
-| `activate application "Workspace"` times out (exit 3) | DriveUI socket for Workspace not responding. Usually transient after heavy churn; verify Workspace is running and the bundle is loaded. |
+| `application 'Menu' not running (DriveUI bundle not loaded?)` | The app was started without the DriveUI bundle (`GSAppKitUserBundles`), or its per-PID socket is stale. Restart the app (Menu may be restarted; Filer must not). |
+| `activate application "Filer"` times out (exit 3) | DriveUI socket for Filer not responding. Usually transient after heavy churn; verify Filer is running and the bundle is loaded. |
 | A script passes alone but fails in the suite | Desktop state left over from an earlier run. Scripts are self-healing, but run the suite twice or restart Menu between full runs. |
 | `make_gorm` tests fail via the driver | `make_gorm` is not built in the tree (`../obj/make_gorm` is missing). Build it before running the suite. |
 | `GNUmakefile` shows modified after a run | Expected: `gnustep-tests` regenerates it. Restore with `git checkout -- <path>`. |
@@ -574,7 +528,6 @@ which `gnustep-tests` changes while building and running.
 - Shipped tests:
   - UITest language: `DriveUI/uitest/Tests/control/control_flow.uitest`
   - Menu.app / global menu: `gershwin-components/Menu/Tests/*.uitest` (+ `heavy/` for the Chrome/Viking GTK tests)
-  - Workspace / Dock: `gershwin-workspace/Tests/*.uitest`
 - Cross-repo driver: `/Developer/Library/Sources/run-tests.sh`
 - Test framework (upstream): `gnustep-tests`, `/System/Library/Makefiles/TestFramework/{Testing.h,README,examples}`
 - Design spec: `~/Desktop/tests-spec.md`

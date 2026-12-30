@@ -272,7 +272,7 @@ static NSString *CommandName(UITestCommandType t)
     {
     case DDSCmdActivate:
       /* A desktop app can be momentarily unresponsive (its DriveUI server
-       * posts work to the main thread; a busy Workspace stalls the reply for
+       * posts work to the main thread; a busy Filer stalls the reply for
        * a few seconds).  Retry the resolve+activate a few times so a
        * transient stall does not fail a test that the app recovers from. */
       rc = DDSAccessibilityError;
@@ -736,7 +736,7 @@ static NSString *CommandName(UITestCommandType t)
 
 - (BOOL)assertFrameConstantForWindow:(NSString *)title error:(NSString **)err
 {
-  /* A freshly opened viewer animates in (birth animation) and the Workspace
+  /* A freshly opened viewer animates in (birth animation) and Filer
    * re-applies the exact frame (with the title bar) asynchronously after the
    * window maps, so the frame keeps changing for a moment after `wait until
    * window` succeeds.  Poll until the frame has been STABLE across a

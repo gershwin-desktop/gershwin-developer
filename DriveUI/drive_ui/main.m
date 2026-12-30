@@ -76,7 +76,7 @@
 #import "X11Support.h"
 #import "DriveUITreeFormat.h"
 
-/* Socket read timeout.  The Workspace (and other busy desktop apps) can take
+/* Socket read timeout.  Filer (and other busy desktop apps) can take
  * longer than a second to answer a query, so 1s made app resolution flaky and
  * tests failed spuriously; 20s still bounds a hung socket.  run_uitest wraps
  * each drive_ui call with its own timeout (2s for widget queries, 20s for app
@@ -2301,7 +2301,7 @@ int main(int argc, const char *argv[])
     {
       /* Click the target field (to focus it), then type the text as real key
        * events.  This is exactly what a user would do, so it works on any
-       * text control (NSTextField, NSTextView, CompletionField, ...). */
+       * text control (NSTextField, NSTextView, GWCompletionEditor, ...). */
       NSMutableArray *positionals = [NSMutableArray array];
       for (NSUInteger i = 1; i < [args count]; i++)
         {

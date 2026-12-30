@@ -133,7 +133,7 @@ run_as_user()
   return 1
 }
 
-# Start a desktop component (Menu / WindowManager / Workspace) if it is not
+# Start a desktop component (Menu / WindowManager / Filer) if it is not
 # already running.  $1 = the user the session runs as (empty = current user).
 # Restarting an already-running instance is avoided in session mode so the
 # logged-in desktop is not disturbed.
@@ -165,7 +165,7 @@ start_desktop_component()
 #
 # The display and home are passed as positional arguments, NOT via the
 # environment: sudo/su reset the environment, so a $UITEST_ISOLATED_DISPLAY
-# reference inside the inner shell would expand empty and the Workspace would
+# reference inside the inner shell would expand empty and Filer would
 # fail with 'Unable to connect to X Server ""'.
 session_run()
 {
@@ -247,9 +247,9 @@ setup_core_dumps()
   esac
 }
 
-# Workspace also dies without a core when one of its X connections has its
+# Filer also dies without a core when one of its X connections has its
 # descriptor closed by other code in the process (Xlib then just reports
-# "X connection broken").  xfdwatch.c, preloaded into Workspace only, prints
+# "X connection broken").  xfdwatch.c, preloaded into Filer only, prints
 # the backtrace of whoever closes an X server socket outside libxcb.
 WS_PRELOAD=""
 
@@ -306,7 +306,7 @@ report_cores()
 # after it, and its own output is the only record of why.
 print_session_logs()
 {
-  for _log in /tmp/uitest_ws.log /tmp/uitest_workspace.log /tmp/uitest_menu.log /tmp/uitest_wm.log; do
+  for _log in /tmp/uitest_ws.log /tmp/uitest_filer.log /tmp/uitest_menu.log /tmp/uitest_wm.log; do
     [ -f "$_log" ] || continue
     echo "=== UITEST LOG: $_log (last 40 lines) ==="
     tail -n 40 "$_log"
@@ -389,7 +389,7 @@ if [ "$UITEST_SESSION" = "isolated" ]; then
     export GIO_EXTRA_MODULES=/System/Library/Libraries/MenuIntegration/gio/modules${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}
     /System/Library/CoreServices/Applications/Menu.app/Menu >/tmp/uitest_menu.log 2>&1 &
     /System/Library/CoreServices/Applications/WindowManager.app/WindowManager >/tmp/uitest_wm.log 2>&1 &
-    ${WS_PRELOAD:+env LD_PRELOAD=$WS_PRELOAD} /System/Applications/Workspace.app/Workspace >/tmp/uitest_ws.log 2>&1 &
+    ${WS_PRELOAD:+env LD_PRELOAD=$WS_PRELOAD} /System/Applications/Filer.app/Filer >/tmp/uitest_ws.log 2>&1 &
   '
 
 else
@@ -403,7 +403,7 @@ else
   enable_appkit_bundles
   start_desktop_component "" "Menu" "/System/Library/CoreServices/Applications/Menu.app/Menu"
   start_desktop_component "" "WindowManager" "/System/Library/CoreServices/Applications/WindowManager.app/WindowManager"
-  start_desktop_component "" "Workspace" "/System/Applications/Workspace.app/Workspace"
+  start_desktop_component "" "Filer" "/System/Applications/Filer.app/Filer"
 fi
 
 # Let the desktop settle.
@@ -515,7 +515,7 @@ fi
 
 # The tails above rarely reach back to the failing test; keep the whole logs
 # beside the JUnit report, which CI uploads as an artifact.
-for _log in /tmp/uitest_ws.log /tmp/uitest_workspace.log /tmp/uitest_menu.log /tmp/uitest_wm.log; do
+for _log in /tmp/uitest_ws.log /tmp/uitest_filer.log /tmp/uitest_menu.log /tmp/uitest_wm.log; do
   [ -f "$_log" ] || continue
   mkdir -p "$(dirname "$JUNIT_OUTPUT")"
   cp "$_log" "$(dirname "$JUNIT_OUTPUT")/"
@@ -523,9 +523,9 @@ done
 
 restore_appkit_bundles
 
-# Leave a clean slate: the isolated desktop (Menu, WindowManager, Workspace,
+# Leave a clean slate: the isolated desktop (Menu, WindowManager, Filer,
 # plus any app the tests launched) stays alive because SIGTERM does not stop
-# it (the Workspace ignores it), so without this the next isolated run would
+# it (Filer ignores it), so without this the next isolated run would
 # reuse stale processes and sockets.  SIGKILL the whole test user instead.
 if [ "$UITEST_SESSION" = "isolated" ]; then
   # pkill as root needs no sudo (BSD CI runs as root without sudo installed).

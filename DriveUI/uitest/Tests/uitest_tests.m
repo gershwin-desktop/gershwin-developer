@@ -15,9 +15,9 @@
  * directory is its own group, skipped as a whole unless UI_TEST_LEVEL=full.
  *
  * A CPU watchdog guards every script against runaway processes: while a
- * script runs it samples Menu.app, Workspace and the runner, and aborts the
+ * script runs it samples Menu.app, Filer and the runner, and aborts the
  * script if one pegs the CPU (a spin / busy-loop, cf. the Menu evdev
- * POLLHUP spin and the Workspace run-loop busy-cycle).  After each script it
+ * POLLHUP spin and Filer run-loop busy-cycle).  After each script it
  * re-checks that the desktop has settled, so a busy-loop that persists with
  * no driver is caught too.  On trigger it captures the culprit's stack for
  * diagnosis.  Tunable via UITEST_CPU_WATCH (off/on),
@@ -25,7 +25,7 @@
  * and UITEST_CPU_IDLE (percent, default 15).
  *
  * The same watchdog also watches the health of the desktop: Menu.app,
- * WindowManager (and Workspace, when it is installed/running) must stay
+ * WindowManager (and Filer, when it is installed/running) must stay
  * alive the whole time a script runs and between scripts.  If one exits, the
  * running script is aborted and the failure is reported as a desktop crash
  * rather than a test bug.
@@ -201,8 +201,8 @@ cpuPercentSince(pid_t pid, CPUWatchSample *st)
 /* A zombie still answers kill(pid, 0) and still matches pgrep, but it is
  * dead.  Desktop components whose parent shell has exited are reparented to
  * PID 1, and a CI container's PID 1 does not necessarily reap them: a
- * Workspace that had exited then looked alive forever, so it was neither
- * reported nor restarted, and every later test failed with "Workspace not
+ * Filer that had exited then looked alive forever, so it was neither
+ * reported nor restarted, and every later test failed with "Filer not
  * running". */
 static BOOL
 processIsLive(pid_t pid)
@@ -355,7 +355,7 @@ captureStack(pid_t pid, const char *label)
 typedef struct
 {
   NSTask *task;                  /* the running script task (aborted on trip) */
-  pid_t watchPids[4];            /* Menu, Workspace, WindowManager, runner */
+  pid_t watchPids[4];            /* Menu, Filer, WindowManager, runner */
   const char *watchNames[4];
   const char *watchPgrepNames[4]; /* process names for pid re-resolution */
   int watchCount;
@@ -459,7 +459,7 @@ watchdogMain(void *arg)
             }
         }
 
-      /* Health: a desktop component (Menu, Workspace, WindowManager - not the
+      /* Health: a desktop component (Menu, Filer, WindowManager - not the
        * runner, which exits when the script ends) must stay alive the whole
        * time a script runs.  If one exits, give the desktop a short window to
        * respawn it (Menu restarts itself); only then declare it dead. */
@@ -468,7 +468,7 @@ watchdogMain(void *arg)
           pid_t pid = w->watchPids[i];
           if (pid <= 0)
             {
-              continue;          /* Workspace not installed/running: skip */
+              continue;          /* Filer not installed/running: skip */
             }
           if (processIsLive(pid))
             {
@@ -577,7 +577,7 @@ processRunning(NSString *name)
 
 /* Path to an installed app bundle's executable, or nil.  Used to make a
  * desktop component optional: the suite runs on desktops that ship without,
- * say, Workspace, so its presence must not be a hard prerequisite. */
+ * say, Filer, so its presence must not be a hard prerequisite. */
 static NSString *
 appPath(NSString *name)
 {
@@ -608,36 +608,36 @@ appInstalled(NSString *name)
   return appPath(name) != nil;
 }
 
-/* Start Workspace before a test if it is installed but not running (a test
- * that exercises the desktop should not be tripped up by a Workspace that
- * died earlier in the suite).  Returns YES when Workspace is up afterwards. */
+/* Start Filer before a test if it is installed but not running (a test
+ * that exercises the desktop should not be tripped up by a Filer that
+ * died earlier in the suite).  Returns YES when Filer is up afterwards. */
 static BOOL
-launchWorkspaceIfNeeded(void)
+launchFilerIfNeeded(void)
 {
-  if (!appInstalled(@"Workspace"))
+  if (!appInstalled(@"Filer"))
     {
       return NO;
     }
-  if (processRunning(@"Workspace"))
+  if (processRunning(@"Filer"))
     {
       return YES;
     }
-  NSString *bin = appPath(@"Workspace");
-  NSLog(@"starting Workspace before test: %@", bin);
-  if (UITestLaunchDetached(bin, @"/tmp/uitest_workspace.log") == 0)
+  NSString *bin = appPath(@"Filer");
+  NSLog(@"starting Filer before test: %@", bin);
+  if (UITestLaunchDetached(bin, @"/tmp/uitest_filer.log") == 0)
     {
-      NSLog(@"Workspace could not be started");
+      NSLog(@"Filer could not be started");
       return NO;
     }
   for (int i = 0; i < 25; i++)
     {
-      if (processRunning(@"Workspace"))
+      if (processRunning(@"Filer"))
         {
           return YES;
         }
       usleep(200000);
     }
-  NSLog(@"Workspace did not come up after being started");
+  NSLog(@"Filer did not come up after being started");
   return NO;
 }
 
@@ -647,7 +647,7 @@ static BOOL
 checkSettled(double idleThreshold)
 {
   pid_t menuPid = pidOfName(@"Menu");
-  pid_t wsPid = pidOfName(@"Workspace");
+  pid_t wsPid = pidOfName(@"Filer");
   pid_t wmPid = pidOfName(@"WindowManager");
   CPUWatchSample m, w, wm;
   memset(&m, 0, sizeof(m));
@@ -680,9 +680,9 @@ checkSettled(double idleThreshold)
       NSLog(@"health watchdog: Menu.app is not running (exited)");
       ok = NO;
     }
-  if (appInstalled(@"Workspace") && processRunning(@"Workspace") == NO)
+  if (appInstalled(@"Filer") && processRunning(@"Filer") == NO)
     {
-      NSLog(@"health watchdog: Workspace is not running (exited)");
+      NSLog(@"health watchdog: Filer is not running (exited)");
       ok = NO;
     }
   if (processRunning(@"WindowManager") == NO)
@@ -699,9 +699,9 @@ checkSettled(double idleThreshold)
     }
   if (wOver >= 3)
     {
-      NSLog(@"CPU watchdog: Workspace still pegged (>=%.0f%%) with no test driving it - stuck busy-loop?",
+      NSLog(@"CPU watchdog: Filer still pegged (>=%.0f%%) with no test driving it - stuck busy-loop?",
         idleThreshold);
-      captureStack(wsPid, "Workspace");
+      captureStack(wsPid, "Filer");
       ok = NO;
     }
   if (wmOver >= 3)
@@ -754,10 +754,10 @@ runScriptBody(NSString *abs, GSUITestResult *result)
       return NO;
     }
 
-  /* Pre-test setup: Workspace (when installed) must be up before the test so
+  /* Pre-test setup: Filer (when installed) must be up before the test so
    * a desktop crash earlier in the suite does not cascade into this one.  The
    * watchdog then fails the test if it exits while the script runs. */
-  launchWorkspaceIfNeeded();
+  launchFilerIfNeeded();
 
   double t0 = nowSeconds();
 
@@ -839,9 +839,9 @@ runScriptBody(NSString *abs, GSUITestResult *result)
       watchdog.watchPids[0] = pidOfName(@"Menu");
       watchdog.watchNames[0] = "Menu.app";
       watchdog.watchPgrepNames[0] = "Menu";
-      watchdog.watchPids[1] = pidOfName(@"Workspace");
-      watchdog.watchNames[1] = "Workspace";
-      watchdog.watchPgrepNames[1] = "Workspace";
+      watchdog.watchPids[1] = pidOfName(@"Filer");
+      watchdog.watchNames[1] = "Filer";
+      watchdog.watchPgrepNames[1] = "Filer";
       watchdog.watchPids[2] = pidOfName(@"WindowManager");
       watchdog.watchNames[2] = "WindowManager";
       watchdog.watchPgrepNames[2] = "WindowManager";
@@ -856,7 +856,7 @@ runScriptBody(NSString *abs, GSUITestResult *result)
       /* Make the watch visible in the log once, so a silent pid-resolution
        * failure (e.g. pgrep missing from PATH) cannot go unnoticed. */
       if (getenv("UITEST_VERBOSE") != NULL)
-        NSLog(@"CPU watchdog on: Menu=%d Workspace=%d WindowManager=%d "
+        NSLog(@"CPU watchdog on: Menu=%d Filer=%d WindowManager=%d "
           "runner=%d (threshold %.0f%%, window %d s, health watch on)",
           watchdog.watchPids[0], watchdog.watchPids[1], watchdog.watchPids[2],
           watchdog.watchPids[3], threshold, window);
@@ -894,14 +894,14 @@ runScriptBody(NSString *abs, GSUITestResult *result)
        * session logs from run-uitests.sh/uitest-session.sh) usually holds the
        * crash reason (a GNUstep exception or a signal handler note), so append
        * its tail to the details for the report.  The runner re-spawns
-       * Workspace itself to /tmp/uitest_workspace.log too, so look at both. */
+       * Filer itself to /tmp/uitest_filer.log too, so look at both. */
       if (watchdog.healthTrip)
         {
           NSString *tail = lastLinesOfLog(@"/tmp/uitest_ws.log", 30);
           if ([tail length] > 0)
             {
               [result setDetails: [[result details]
-                stringByAppendingFormat: @"\n--- Workspace stderr tail ---\n%@", tail]];
+                stringByAppendingFormat: @"\n--- Filer stderr tail ---\n%@", tail]];
             }
         }
     }
@@ -992,7 +992,7 @@ runScript(NSString *abs, GSUITestResult *result)
   if (!ok)
     {
       UITestScreenHistoryReport(stderr, [[abs lastPathComponent] UTF8String]);
-      NSSet *keep = [NSSet setWithObjects: @"Menu", @"Workspace", @"Dock",
+      NSSet *keep = [NSSet setWithObjects: @"Menu", @"Filer", @"Dock",
         @"WindowManager", nil];
       NSString *display = nil;
       if (getenv("DISPLAY") != NULL)
@@ -1126,7 +1126,7 @@ main()
   /* Whole-suite gating.  SKIP() only works inside a set and aborts the
    * whole set (see Testing.h and example9.m), so the prerequisites are one
    * set at the top.  DISPLAY/run_uitest missing -> skip the suite;
-   * Menu/Workspace not running on a live desktop -> hard failures. */
+   * Menu/Filer not running on a live desktop -> hard failures. */
   START_SET("prerequisites")
   if (getenv("DISPLAY") == NULL)
     {
@@ -1146,10 +1146,10 @@ main()
   if (suite)
     {
       BOOL menuRunning = processRunning(@"Menu");
-      BOOL wsInstalled = appInstalled(@"Workspace");
+      BOOL wsInstalled = appInstalled(@"Filer");
       const char *wsMsg = wsInstalled
-        ? "Workspace is available (started before each test if needed)"
-        : "Workspace not installed (skipped)";
+        ? "Filer is available (started before each test if needed)"
+        : "Filer not installed (skipped)";
       PASS(menuRunning, "Menu.app is running");
       PASS(YES, "%s", wsMsg);
       if (!menuRunning)

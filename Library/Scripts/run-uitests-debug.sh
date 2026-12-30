@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the UI test suite while sampling the top CPU consumers every 2 seconds
 # into /tmp/spin.log.  If a desktop component (Menu / WindowManager /
-# Workspace) busy-spins, the sampler shows it - and the harness's captureStack
+# Filer) busy-spins, the sampler shows it - and the harness's captureStack
 # dumps its stack (ps wchan + gstack/pstack/gdb + ktrace on OpenBSD).  The
 # sampler is torn down when the suite finishes, so it never leaves a stray
 # process behind.

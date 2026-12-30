@@ -7,7 +7,6 @@ found under `UITEST_SEARCH_DIRS` (see `TestInfo`).
 The scripts themselves live in the `Tests/` directory of the repository that
 owns the component they test:
 
-- Workspace / Dock: `gershwin-workspace/Tests/`
 - Menu.app / global menu: `gershwin-components/Menu/Tests/` (GTK tests under
   `heavy/`)
 - UITest language: `Tests/control/control_flow.uitest` (here, with the harness)
@@ -20,7 +19,7 @@ The cross-repo driver `/Developer/Library/Sources/run-tests.sh` sets
 
 ```sh
 gnustep-tests .                        # the control/ language test only
-UITEST_SEARCH_DIRS=/Developer/Library/Sources/gershwin-workspace/Tests \
+UITEST_SEARCH_DIRS=/Developer/Library/Sources/gershwin-components/Menu/Tests \
   gnustep-tests .                      # a specific repo's scripts
 UI_TEST_LEVEL=full /Developer/Library/Sources/run-tests.sh   # everything
 ```

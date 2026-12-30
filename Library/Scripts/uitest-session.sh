@@ -1,7 +1,7 @@
 #!/bin/bash
 # Start the isolated UI-test desktop by hand, for running individual .uitest
 # scripts without the full suite (run-uitests.sh).  Brings up a virtual
-# display, a dbus session and Menu/WindowManager/Workspace for the test user,
+# display, a dbus session and Menu/WindowManager/Filer for the test user,
 # then sleeps so the desktop stays up while you drive it.
 #
 # Two display modes:
@@ -139,7 +139,7 @@ echo "Starting isolated desktop for $UITEST_ISOLATED_USER on $UITEST_ISOLATED_DI
 
 # The desktop apps expose a DriveUI socket only when the DriveUI bundle is
 # loaded at startup (the GSAppKitUserBundles user default).  Without it the
-# tests cannot drive the desktop at all ('Workspace not running').
+# tests cannot drive the desktop at all ('Filer not running').
 run_as_user "$UITEST_ISOLATED_USER" sh -c '
   defaults write NSGlobalDomain GSAppKitUserBundles \
     "(\"/System/Library/Bundles/DriveUI.bundle\")" >/dev/null 2>&1
@@ -167,7 +167,7 @@ run_as_user "$UITEST_ISOLATED_USER" sh -c '
   export GIO_EXTRA_MODULES=/System/Library/Libraries/MenuIntegration/gio/modules${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}
   /System/Library/CoreServices/Applications/Menu.app/Menu >"$3_menu.log" 2>&1 &
   /System/Library/CoreServices/Applications/WindowManager.app/WindowManager >"$3_wm.log" 2>&1 &
-  /System/Applications/Workspace.app/Workspace >"$3_ws.log" 2>&1 &
+  /System/Applications/Filer.app/Filer >"$3_ws.log" 2>&1 &
 ' _ "$UITEST_ISOLATED_DISPLAY" "$_isolated_home" "$UITEST_LOG_PREFIX"
 
 echo "Desktop starting; check ${UITEST_LOG_PREFIX}_ws.log and /tmp/driveui.<ws-pid>.sock"

@@ -4,9 +4,8 @@
 # (/Developer/Library/Sources/run-tests.sh) exports it; the default below
 # covers this directory (the control/ language test).  Scripts for the other
 # components live in their repositories' Tests/ dirs (e.g.
-# gershwin-components/Menu/Tests, gershwin-workspace/Tests) and are found
-# via UITEST_SEARCH_DIRS.
-# Prerequisite: a live desktop session with Menu.app and Workspace running.
+# gershwin-components/Menu/Tests) and are found via UITEST_SEARCH_DIRS.
+# Prerequisite: a live desktop session with Menu.app and Filer running.
 
 # UI tests must never run in parallel.
 SEQUENCE="*"
@@ -17,7 +16,7 @@ export RUN_UITEST_BIN="/System/Library/Tools/run_uitest"
 # full = additionally runs scripts under "heavy" (need Chrome / Viking).
 export UI_TEST_LEVEL="${UI_TEST_LEVEL:-core}"
 
-# CPU watchdog: aborts a script if Menu.app/Workspace/the runner pegs the CPU
+# CPU watchdog: aborts a script if Menu.app/Filer/the runner pegs the CPU
 # (a spin or busy-loop), and fails the run if the desktop does not settle
 # between scripts.  Tunables (defaults in brackets):
 #   UITEST_CPU_WATCH      off | on        [on]

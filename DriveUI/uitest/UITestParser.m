@@ -204,7 +204,7 @@ NSString *UITestRoleClassName(UITestRole role)
          * widget tree; it is found through the X display by window title. */
         return @"!Titlebar!";
       case DDSRoleSidebar:
-        return @"GWViewerSidebar";
+        return @"GWSidebar";
       case DDSRoleButton:                       return @"NSButton";
       case DDSRoleMenu:                         return @"NSMenu";
       case DDSRoleMenuItem:                     return @"NSMenuItem";

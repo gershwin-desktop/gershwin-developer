@@ -5,17 +5,16 @@ applications.  You describe what should happen (open a window, choose a menu
 item, type text, check the result) and the tool drives the app's real UI on
 your X display.
 
-A complete example - open Workspace's "About This Computer" panel, verify it,
+A complete example - open Filer's Preferences window, verify it,
 and save a screenshot:
 
 ```text
-activate application "Workspace"
-select menu "Workspace/About This Computer"
-wait until window "About This Computer"
-assert window "About This Computer"
-assert text contains "Processor"
-capture screenshot "/tmp/about_this_computer.png"
-log "About panel shown"
+activate application "Filer"
+select menu "Filer/Preferences..."
+wait until window "Filer Preferences"
+assert window "Filer Preferences"
+capture screenshot "/tmp/preferences.png"
+log "Preferences shown"
 ```
 
 Run it:
@@ -124,11 +123,11 @@ as `wait until` (`not`, an object type, an optional `timeout Ns`).
 
 Titles may be written in English or in the running language.  When a title is
 not found as typed, the app's own translations are used, so a script works
-whether Workspace runs in English, German, or any other shipped language:
+whether Filer runs in English, German, or any other shipped language:
 
 ```text
-select menu "Workspace/About This Computer"      # German UI also works
-wait until window "About This Computer"
+select menu "Filer/Preferences..."      # German UI also works
+wait until window "Filer Preferences"
 ```
 
 ## Commands
@@ -136,7 +135,7 @@ wait until window "About This Computer"
 ### activate application
 
 ```text
-activate application "Workspace"
+activate application "Filer"
 ```
 
 Resolves the app by name (matching its running process), asks the window
@@ -160,7 +159,7 @@ which loses its results when the focus moves.
 ### focus window
 
 ```text
-focus window "Workspace"
+focus window "Filer"
 ```
 
 Raises and focuses a window of the active application.
@@ -170,7 +169,7 @@ Raises and focuses a window of the active application.
 ```text
 select menu "File/Open"
 select menu "Tools/Go To"
-select menu "Workspace/About This Computer"
+select menu "Filer/Preferences..."
 ```
 
 Chooses a menu item.  Menu paths are separated with `/` and each segment may
@@ -344,7 +343,7 @@ Clears an editable control: focuses it, selects all, and deletes.
 
 ```text
 press Enter
-press Escape
+press "Cmd+W"
 press Tab
 press Ctrl+C
 press Cmd+Q
@@ -373,7 +372,7 @@ Pauses execution for a fixed duration.
 ### wait until
 
 ```text
-wait until window "Workspace"
+wait until window "Filer"
 wait until button "OK"
 wait until not exists dialog "Loading"
 ```
@@ -388,7 +387,7 @@ wait until button "OK" timeout 60s
 ### assert
 
 ```text
-assert window "Workspace"
+assert window "Filer"
 assert button "Save" enabled
 assert checkbox "Remember" checked
 assert text contains "Complete"
@@ -404,13 +403,13 @@ observation is the reference and passes, every later one must match it exactly.
 Use it to pin window placement across repeated opens.
 
 ```text
-assert window "Workspace" frame constant
+assert window "Filer" frame constant
 ```
 
 ### close window
 
 ```text
-close window "About This Computer"
+close window "Filer Preferences"
 ```
 
 Closes a visible window by its title, regardless of which window currently
@@ -421,7 +420,7 @@ made key).  The close is performed in-process via `performClose:`.
 
 ```text
 capture screenshot
-capture screenshot "workspace.png"
+capture screenshot "filer.png"
 ```
 
 Captures the whole screen to a PNG.  Without a filename the screenshot is
@@ -443,7 +442,7 @@ cannot see what got launched, `shell` knows whether the command succeeded.
 ### log
 
 ```text
-log "Workspace loaded"
+log "Filer loaded"
 ```
 
 Writes a message to the execution log.
@@ -503,13 +502,13 @@ Runs the block when a widget exists (or, with `not`, when it does not), the
 ### macro / call
 
 ```text
-macro open_about
-  select menu "Workspace/About This Computer"
-  wait until window "About This Computer"
-  assert window "About This Computer"
+macro open_preferences
+  select menu "Filer/Preferences..."
+  wait until window "Filer Preferences"
+  assert window "Filer Preferences"
 end
 
-call open_about
+call open_preferences
 ```
 
 `macro NAME ... end` defines a named, reusable block of commands; `call NAME`
@@ -563,7 +562,7 @@ pointers, coordinates, or widget trees.
 Every command is logged with its wall-clock time and duration:
 
 ```text
-00.001 activate application "Workspace"
+00.001 activate application "Filer"
   SUCCESS  12 ms
 00.024 click button "Open"
   SUCCESS  5 ms
@@ -582,31 +581,25 @@ Every command is logged with its wall-clock time and duration:
 
 ## Worked examples
 
-Open the About panel in English and in German, then close it again:
+Open the Preferences window in English and in German, then close it again:
 
 ```text
-activate application "Workspace"
-select menu "Workspace/About This Computer"
-wait until window "About This Computer"
-assert text contains "Processor"
-capture screenshot "/tmp/about_this_computer.png"
-press Escape
+activate application "Filer"
+select menu "Filer/Preferences..."
+wait until window "Filer Preferences"
+capture screenshot "/tmp/preferences.png"
+press "Cmd+W"
 ```
 
-German equivalent (works on an English-running Workspace too):
+German equivalent (works on an English-running Filer too):
 
 ```text
-activate application "Workspace"
-select menu "Workspace/Über diesen Computer"
-wait until window "Über diesen Computer"
-assert text contains "Prozessor"
-capture screenshot "/tmp/about_this_computer_de.png"
-press Escape
+activate application "Filer"
+select menu "Filer/Einstellungen..."
+wait until window "Filer-Einstellungen"
+capture screenshot "/tmp/preferences_de.png"
+press "Cmd+W"
 ```
-
-Find `../workspace/Tests/about_this_computer.uitest` and
-`../workspace/Tests/ueber_diesen_computer.uitest` in the Workspace repository
-for these ready to run.
 
 Control flow needs no running application, so
 `Tests/control/control_flow.uitest` demonstrates `repeat`, `if/else` and

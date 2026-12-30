@@ -26,7 +26,7 @@
 /* Per-drive_ui-call timeouts.  Fast queries (find/click/read on an already
  * resolved app) are short so a hung app fails a script in seconds; app
  * resolution (activate/launch) queries every DriveUI socket on the system, so
- * a busy desktop (the Workspace especially) needs a much larger budget. */
+ * a busy desktop (Filer especially) needs a much larger budget. */
 static const double kToolTimeoutFast = 2.0;
 static const double kToolTimeoutApp = 20.0;
 
@@ -1312,13 +1312,13 @@ static DDSMenuNode *DDSMenuTreeFromReply(NSString *tree)
 }
 
 /* Launch a command/app through the target app's Run... dialog: open the
- * dialog (its "Run..." menu item), click the CompletionField so it really has
- * the X focus, type the command, and press Return.  Used to start helper apps
+ * dialog (its "Run..." menu item), click its text (Filer's GWCompletionEditor)
+ * so it really has the X focus, type the command, and press Return.  Used to start helper apps
  * for tests the same way a user would.
  *
- * A loaded Workspace can take a moment to open the dialog and can drop
+ * A loaded Filer can take a moment to open the dialog and can drop
  * keystrokes, so the whole click+type+submit is retried.  The field text is
- * NOT read back to verify (a CompletionField is an NSTextView and 'get'
+ * NOT read back to verify (a GWCompletionEditor is an NSTextView and 'get'
  * returns empty for it), so each attempt starts from a freshly opened dialog. */
 - (BOOL)runCommandInRunDialog:(NSString *)command error:(NSString **)err
 {
@@ -1333,7 +1333,7 @@ static DDSMenuNode *DDSMenuTreeFromReply(NSString *tree)
         return NO;
       usleep (400000);   /* let the dialog open and take focus */
 
-      NSString *fieldID = [self clickFrontmostCompletionField: err];
+      NSString *fieldID = [self clickFrontmostCompletionEditor: err];
       if (fieldID == nil)
         {
           /* Dialog not ready; close it and retry. */
@@ -1354,13 +1354,12 @@ static DDSMenuNode *DDSMenuTreeFromReply(NSString *tree)
   return NO;
 }
 
-/* Click the CompletionField of the dialog that is currently up (the Run /
+/* Click the GWCompletionEditor of the dialog that is currently up (the Run /
  * Go to Folder dialog) so it has the X focus, and return its object id, or
- * nil when no visible CompletionField is present (the Workspace preferences
- * CompletionField stays hidden, so a visible one only exists while a dialog
- * is open).  sendkeys types into the focused field, so dialogs that do not
+ * nil when none is visible: it is the field editor of those dialogs, so one
+ * only exists while a dialog is open.  sendkeys types into the focused field, so dialogs that do not
  * focus their field themselves need this click first. */
-- (NSString *)clickFrontmostCompletionField:(NSString **)err
+- (NSString *)clickFrontmostCompletionEditor:(NSString **)err
 {
   NSString *tree = [self runCollect: [self argvForSubcommand: @"get_full_tree"]
                               error: err];
@@ -1370,11 +1369,11 @@ static DDSMenuNode *DDSMenuTreeFromReply(NSString *tree)
   for (NSArray *f in DriveUIParseTree(tree))
     {
       if ([f count] < 9) continue;
-      if (![[f objectAtIndex: 1] isEqualToString: @"CompletionField"]) continue;
+      if (![[f objectAtIndex: 1] isEqualToString: @"GWCompletionEditor"]) continue;
       NSRect r = NSRectFromString([f objectAtIndex: 5]);
       if (r.size.width <= 0) continue;
       if ([f count] > 6 && [[f objectAtIndex: 6] isEqualToString: @"1"]) continue;
-      /* Prefer the top-most CompletionField (the Run dialog sits at the top). */
+      /* Prefer the top-most GWCompletionEditor (the Run dialog sits at the top). */
       if (r.origin.y > bestY)
         { bestY = (CGFloat)r.origin.y; fieldID = [f objectAtIndex: 8]; }
     }
@@ -1508,12 +1507,12 @@ static DDSMenuNode *DDSMenuTreeFromReply(NSString *tree)
 - (BOOL)type:(NSString *)text error:(NSString **)err
 {
   /* sendkeys types into the focused field directly.  A dialog that is up
-   * (Run / Go to Folder) does not always give its CompletionField the X
+   * (Run / Go to Folder) does not always give its GWCompletionEditor the X
    * focus, so click it first; this makes `type` right after `wait until
    * modal` land in the field (mirrors runCommandInRunDialog:).  When no
-   * visible CompletionField exists there is nothing to focus and sendkeys
+   * visible GWCompletionEditor exists there is nothing to focus and sendkeys
    * behaves as before. */
-  [self clickFrontmostCompletionField: nil];
+  [self clickFrontmostCompletionEditor: nil];
   NSString *out = [self runCollect: [NSArray arrayWithObjects:
     [NSString stringWithFormat: @"--pid=%d", pid_], @"sendkeys", text, nil]
     error: err];
