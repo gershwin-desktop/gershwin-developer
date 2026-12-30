@@ -35,3 +35,4 @@ xdotool
 bzip2
 xz
 aspell
+sudo--
