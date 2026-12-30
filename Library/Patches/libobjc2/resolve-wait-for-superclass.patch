@@ -1,0 +1,27 @@
+diff --git a/class_table.c b/class_table.c
+--- a/class_table.c
++++ b/class_table.c
+@@ -162,6 +162,23 @@ PRIVATE BOOL objc_resolve_class(Class cls)
+ 
+ 		if (!objc_test_class_flag(super, objc_class_flag_resolved))
+ 		{
++			// The superclass pointer of a class compiled for the v2 ABI
++			// refers to the superclass structure itself, whether or not the
++			// library that defines the superclass has been loaded.  The
++			// initializer of a library that is not linked against the
++			// library of its superclasses can run first.  Such a superclass
++			// has no registered selectors yet and is not in the class table:
++			// resolving it now would link the subclass into a subclass list
++			// that objc_load_class() later clears, so that methods added to
++			// the superclass afterwards never reach the subclass, and would
++			// drop the head of the list of unresolved classes.  Wait for the
++			// superclass to be loaded; objc_resolve_class_links() tries
++			// again after every load.
++			if (!objc_test_class_flag(super, objc_class_flag_user_created) &&
++			    (Nil == class_table_get_safe(super->name)))
++			{
++				return NO;
++			}
+ 			if (!objc_resolve_class(super))
+ 			{
+ 				return NO;
