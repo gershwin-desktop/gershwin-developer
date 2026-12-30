@@ -44,7 +44,7 @@ libs-steptalk,https://github.com/gnustep/libs-steptalk.git,2b57b46963d05729032a7
 plugins-themes-WinUXTheme,https://github.com/gnustep/plugins-themes-WinUXTheme.git,92ab1fb034ce8b8be82441730d4b843eda708b6e,,windows
 gershwin-system,https://github.com/gershwin-desktop/gershwin-system.git,,YES
 gershwin-systempreferences,https://github.com/gershwin-desktop/gershwin-systempreferences.git,,
-gershwin-workspace,https://github.com/gershwin-desktop/gershwin-workspace.git,,
+gershwin-filer,https://github.com/gershwin-desktop/gershwin-filer.git,,
 gershwin-eau-theme,https://github.com/gershwin-desktop/gershwin-eau-theme.git,,
 gershwin-terminal,https://github.com/gershwin-desktop/gershwin-terminal.git,,
 gershwin-textedit,https://github.com/gershwin-desktop/gershwin-textedit.git,,

@@ -142,7 +142,7 @@ fi
 # Source the GNUstep environment, which is installed by the corelibs stage via
 # tools-make.  The corelibs stage sources it itself at the right moment, so this
 # is only used by the individual app/component stages when they are run on their
-# own (e.g. "make workspace" in CI after "make corelibs").
+# own (e.g. "make filer" in CI after "make corelibs").
 ensure_gnustep_env() {
   if [ ! -f /System/Library/Makefiles/GNUstep.sh ]; then
     echo "GNUstep environment not found at /System/Library/Makefiles/GNUstep.sh."
@@ -286,7 +286,7 @@ build_toolsmake() {
   # link it does later. NetBSD has X11 in its base system, in a directory
   # neither the linker nor the run-time linker searches, and gnustep-make's
   # own NetBSD support only knows /usr/pkg/lib: without the run path a
-  # library that links -lX11 (Workspace's FSNode) cannot be linked against.
+  # library that links -lX11 (Filer's GWPlatform) cannot be linked against.
   TOOLSMAKE_LDFLAGS="-L/System/Library/Libraries"
   if [ "$(uname -s)" = "NetBSD" ]; then
     # /usr/pkg/lib first: the xcb utility libraries of the base system are
@@ -420,7 +420,7 @@ build_libsbase() {
     # HAVE_MDNS is set to 0 and NSNetServiceBrowser/NSNetService are built with
     # NO zeroconf backend: their +allocWithZone: then returns nil and the
     # [[NSNetServiceBrowser alloc] init] in the Network view SIGSEGVs
-    # (Workspace, NetworkBrowser, RemoteDesktop). Adding the -L makes the mDNS
+    # (Filer, NetworkBrowser, RemoteDesktop). Adding the -L makes the mDNS
     # backend detect+link. /System/Library/Libraries is listed FIRST so
     # dispatch/objc/BlocksRuntime keep linking from the Gershwin (non-Mach)
     # domain; /usr/lib/system is only for the base-only libdns_sd. Runtime
@@ -688,7 +688,7 @@ build_corelibs() {
 }
 
 # libminibus is plain C (no gnustep-make) and provides the libdbus-1 headers,
-# library and dbus-1.pc that Workspace, Menu, Keychain and Energy build against.
+# library and dbus-1.pc that Filer, Menu, Keychain and Energy build against.
 build_libminibus() {
   ensure_gnustep_env
   cd "$REPOS_DIR/gershwin-components/libminibus"
@@ -702,34 +702,27 @@ install_libminibus() {
   $MAKE_CMD clean
 }
 
-build_workspace() {
+# Filer builds its Item Flow view only when the ItemFlow framework of
+# gershwin-components is installed, and gershwin-components as a whole is
+# built later. Not on Windows, where the framework does not build.
+install_itemflow() {
+  [ "$WINDOWS" -eq 1 ] && return
   ensure_gnustep_env
-  cd "$REPOS_DIR/gershwin-workspace"
-  # OpenBSD ships autoconf and automake with version-suffixed binaries;
-  # autoreconf needs these env vars to pick the right versions.
-  if [ "$(uname -s)" = "OpenBSD" ]; then
-    export AUTOCONF_VERSION
-    export AUTOMAKE_VERSION
-    AUTOCONF_VERSION=$(ls /usr/local/bin/autoconf-* 2>/dev/null | sed 's|.*/autoconf-||' | sort -V | tail -1)
-    AUTOMAKE_VERSION=$(ls /usr/local/bin/automake-* 2>/dev/null | sed 's|.*/automake-||' | sort -V | tail -1)
-    echo "Using AUTOCONF_VERSION=$AUTOCONF_VERSION AUTOMAKE_VERSION=$AUTOMAKE_VERSION"
-  fi
-  autoreconf -fi
-  if [ "$WINDOWS" -eq 1 ]; then
-    # No D-Bus, AppImage/squashfs, libdispatch or the sqlite-backed metadata
-    # indexer on Windows; the workspace's own GNUmakefiles leave out the X11
-    # and Unix-only parts when GNUSTEP_TARGET_OS is mingw.
-    ./configure --disable-dbus --disable-squashfs --disable-libdispatch --disable-gwmetadata
-    $MAKE_CMD -j"$CPUS" OBJCFLAGS="-g" || exit 1
-    return
-  fi
-  ./configure $BUILD_FLAG
+  cd "$REPOS_DIR/gershwin-components/ItemFlow"
+  $MAKE_CMD -j"$CPUS" || exit 1
+  $MAKE_CMD -j"$CPUS" install
+  $MAKE_CMD clean
+}
+
+build_filer() {
+  ensure_gnustep_env
+  cd "$REPOS_DIR/gershwin-filer"
   $MAKE_CMD -j"$CPUS" || exit 1
 }
 
-install_workspace() {
+install_filer() {
   ensure_gnustep_env
-  cd "$REPOS_DIR/gershwin-workspace"
+  cd "$REPOS_DIR/gershwin-filer"
   $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
@@ -874,7 +867,7 @@ build_one_repo() {
     libs-back)                  build_libsback ;;
     libs-av)                    build_libsav ;;
     gershwin-systempreferences) build_systempreferences ;;
-    gershwin-workspace)         build_workspace ;;
+    gershwin-filer)             build_filer ;;
     gershwin-eau-theme)         build_eau_theme ;;
     gershwin-terminal)          build_terminal ;;
     gershwin-textedit)          build_textedit ;;
@@ -911,7 +904,7 @@ install_one_repo() {
     libs-back)                  install_libsback ;;
     libs-av)                    install_libsav ;;
     gershwin-systempreferences) install_systempreferences ;;
-    gershwin-workspace)         install_workspace ;;
+    gershwin-filer)             install_filer ;;
     gershwin-eau-theme)         install_eau_theme ;;
     gershwin-terminal)          install_terminal ;;
     gershwin-textedit)          install_textedit ;;
@@ -935,10 +928,10 @@ install_one_repo() {
 # "install-repo" additionally let a caller drive one repository at a time.
 TARGET="${1:-all}"
 # The Makefile names its targets after the repositories (make
-# gershwin-workspace); the short names below are what they had before and are
+# gershwin-filer); the short names below are what they had before and are
 # still accepted.
 case "$TARGET" in
-  gershwin-workspace|gershwin-systempreferences|gershwin-eau-theme|\
+  gershwin-filer|gershwin-systempreferences|gershwin-eau-theme|\
   gershwin-terminal|gershwin-textedit|gershwin-windowmanager|gershwin-components)
     TARGET="${TARGET#gershwin-}"
     ;;
@@ -953,15 +946,9 @@ case "$TARGET" in
   corelibs)
     build_corelibs
     ;;
-  workspace)
-    # gershwin-workspace's MDIndexing prefPane links the PreferencePanes
-    # framework (installed by gershwin-systempreferences); build that first
-    # so <PreferencePanes/PreferencePanes.h> resolves. Not on Windows, where
-    # the metadata indexer (and with it MDIndexing) is not built.
-    if [ "$WINDOWS" -eq 0 ]; then
-      build_systempreferences; install_systempreferences
-    fi
-    build_workspace;         install_workspace
+  filer)
+    install_itemflow
+    build_filer; install_filer
     ;;
   systempreferences)
     build_systempreferences; install_systempreferences
@@ -1000,10 +987,11 @@ case "$TARGET" in
     ;;
   all)
     build_corelibs
-    # workspace's MDIndexing prefPane depends on the PreferencePanes
-    # framework, so systempreferences must be built first.
+    # Several preference panes of gershwin-components link the PreferencePanes
+    # framework, so systempreferences comes before components.
     build_systempreferences; install_systempreferences
-    build_workspace;         install_workspace
+    install_itemflow
+    build_filer;             install_filer
     build_eau_theme;         install_eau_theme
     build_terminal;          install_terminal
     build_textedit;          install_textedit
@@ -1013,7 +1001,7 @@ case "$TARGET" in
     ;;
   *)
     echo "Unknown target: $TARGET"
-    echo "Valid targets: corelibs gershwin-workspace gershwin-systempreferences gershwin-eau-theme gershwin-terminal gershwin-textedit gershwin-windowmanager gershwin-components tooling test all"
+    echo "Valid targets: corelibs gershwin-filer gershwin-systempreferences gershwin-eau-theme gershwin-terminal gershwin-textedit gershwin-windowmanager gershwin-components tooling test all"
     echo "(each gershwin-<name> also as <name>)"
     echo "Or: build-repo <name> / install-repo <name> for one repository from Library/Repositories.plist"
     exit 1

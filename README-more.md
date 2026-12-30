@@ -87,7 +87,7 @@ own:
 | Target | Builds |
 | --- | --- |
 | `corelibs` | core libraries (libdispatch, libobjc2, tools-make, libs-base, libs-gui, libs-back) plus gershwin-system, gershwin-assets and the plistupdate hook |
-| `gershwin-workspace` | gershwin-workspace (and gershwin-systempreferences first, whose PreferencePanes framework it links) |
+| `gershwin-filer` | gershwin-filer, the file manager (and the ItemFlow framework of gershwin-components first, which its Item Flow view needs; not on Windows) |
 | `gershwin-systempreferences` | gershwin-systempreferences |
 | `gershwin-eau-theme` | gershwin-eau-theme |
 | `gershwin-terminal` | gershwin-terminal |
@@ -99,16 +99,16 @@ own:
 | `test` | the DriveUI tooling, then the UI test suite on a virtual display |
 
 The repository targets also answer to their earlier names without the
-`gershwin-` prefix (`workspace`, `systempreferences`, `eau-theme`, `terminal`,
+`gershwin-` prefix (`filer`, `systempreferences`, `eau-theme`, `terminal`,
 `textedit`, `windowmanager`, `components`), which the CI of the repositories
 uses.
 
-For example, build the core libraries once and then just (re)build the workspace:
+For example, build the core libraries once and then just (re)build Filer:
 
 ```
 cd /Developer
 make corelibs
-make gershwin-workspace
+make gershwin-filer
 ```
 
 Or rebuild libs-gui alone after changing it:
@@ -131,7 +131,7 @@ cd gershwin-developer
 ./Library/Scripts/bootstrap.sh      # pacman installs Library/OSSupport/windows.txt
 ./Library/Scripts/checkout.sh
 make corelibs
-make workspace
+make filer
 ```
 
 What the Windows domain contains: libobjc2, tools-make, libs-base, libs-gui
@@ -140,27 +140,27 @@ patches from `Library/Patches/`, GNUstep's WinUXTheme (the native Windows
 look, set as the default theme), plus the fonts and pictures from
 gershwin-assets. Not on Windows: gershwin-system (X session scripts),
 libdispatch, libs-av, the plistupdate hook, D-Bus, and the desktop
-components other than the Workspace.
+components other than Filer.
 
 `.github/workflows/build-windows.yml` runs this on GitHub Actions. After
 `make corelibs` it publishes the self-contained core system (with the MinGW
 runtime DLLs bundled by `Library/Scripts/windows-bundle-runtime.sh`) as
 `Gershwin-System-Windows-x86_64-<id>.zip` on the rolling `windows-system`
 release, where `<id>` is `Library/Scripts/windows-system-id.sh`, a hash of
-the pins, patches, scripts and package list. The CI of gershwin-workspace
+the pins, patches, scripts and package list. The CI of gershwin-filer
 (and of other components in the future) downloads the zip with the id of the
 gershwin-developer it builds with, and only builds the stack itself when no
-such zip exists yet. It then builds the Workspace on top and uploads the
+such zip exists yet. It then builds Filer on top and uploads the
 whole `/System` as the workflow artifact.
 
 A Windows build can be tried on a Unix machine with Wine, no Windows
 needed, using the zip either workflow uploads:
 
 ```
-sh Library/Scripts/windows-wine-test.sh Gershwin-Workspace-Windows-*.zip
+sh Library/Scripts/windows-wine-test.sh Gershwin-Windows-*.zip
 ```
 
-It unpacks the tree into a fresh Wine prefix, starts the Workspace, reports
+It unpacks the tree into a fresh Wine prefix, starts Filer, reports
 whether it is still running after 45 seconds and leaves a screenshot. Wine
 differs from Windows in two ways the script papers over: its mailslots do
 not carry GNUstep's Distributed Objects (the prefix is set to socket ports
@@ -200,7 +200,7 @@ of them — handy when you provide a repository's sources yourself (for example 
 CI checkout of the component under test, symlinked into `Library/Sources/`):
 
 ```
-SKIP_REPOS="gershwin-workspace gershwin-terminal" /Developer/Library/Scripts/checkout.sh
+SKIP_REPOS="gershwin-filer gershwin-terminal" /Developer/Library/Scripts/checkout.sh
 ```
 
 ## Building against a development or feature branch

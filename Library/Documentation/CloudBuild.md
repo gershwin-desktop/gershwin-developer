@@ -22,14 +22,14 @@ curl -fsSL https://raw.githubusercontent.com/gershwin-desktop/gershwin-developer
 Edit files and run git on the VM side:
 
 ```
-git -C /gershwin/Developer/Library/Sources/gershwin-workspace status
+git -C /gershwin/Developer/Library/Sources/gershwin-filer status
 ```
 
 Build and run inside the chroot. `GERSHWIN_CWD` sets the directory, as seen
 from inside, and defaults to `/Developer`:
 
 ```
-GERSHWIN_CWD=/Developer/Library/Sources/gershwin-workspace gershwin make -j4
+GERSHWIN_CWD=/Developer/Library/Sources/gershwin-filer gershwin make -j4
 ```
 
 Update the tree to the newest `dev`:

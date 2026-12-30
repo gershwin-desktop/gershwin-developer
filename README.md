@@ -51,7 +51,7 @@ Run the `make install` line again.
 After a full install, you can rebuild a single part, for example the file manager:
 
 ```
-cd /Developer && make workspace
+cd /Developer && make filer
 ```
 
 ## Uninstall

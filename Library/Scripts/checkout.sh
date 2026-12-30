@@ -16,7 +16,7 @@ set -e
 PINNED="${PINNED:-1}"
 
 # Repositories to skip cloning/updating, given as a space- or comma-separated
-# list of repo names (e.g. SKIP_REPOS="gershwin-workspace"). Useful when the
+# list of repo names (e.g. SKIP_REPOS="gershwin-filer"). Useful when the
 # source tree for a repo is provided by other means, such as a CI checkout of
 # the repo under test.
 SKIP_REPOS="${SKIP_REPOS:-}"
@@ -290,7 +290,6 @@ fi
 # gershwin-components          3395d99
 # gershwin-eau-theme           4babcb0
 # gershwin-assets              4deb482
-# gershwin-workspace           1bc3b98
 # gershwin-system              cdeafb6
 # gershwin-systempreferences   8d49f50
 # gershwin-terminal            71124e3

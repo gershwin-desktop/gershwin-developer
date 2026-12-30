@@ -3,7 +3,7 @@
 # The repositories and core libraries with a build target of their own, named
 # after them (see "Granular build targets" below). Defined before .PHONY,
 # which make expands as it reads it.
-REPOSITORY_TARGETS = gershwin-workspace gershwin-systempreferences \
+REPOSITORY_TARGETS = gershwin-filer gershwin-systempreferences \
 	gershwin-eau-theme gershwin-terminal gershwin-textedit \
 	gershwin-windowmanager gershwin-components
 
@@ -12,7 +12,7 @@ LIBRARY_TARGETS = swift-corelibs-libdispatch libobjc2 tools-make libs-base \
 
 # None of these targets produce a file of their own name, so they must never be
 # considered up to date: "make install" rebuilds and reinstalls every time.
-.PHONY: check_root install bootstrap selfupdate checkout system corelibs workspace \
+.PHONY: check_root install bootstrap selfupdate checkout system corelibs filer \
 	systempreferences eau-theme terminal textedit windowmanager components \
 	tooling test uninstall $(REPOSITORY_TARGETS) $(LIBRARY_TARGETS)
 
@@ -70,7 +70,7 @@ $(LIBRARY_TARGETS): check_root
 
 # The names the repository targets had before; the CI of every repository
 # calls them, so they stay.
-workspace: gershwin-workspace
+filer: gershwin-filer
 systempreferences: gershwin-systempreferences
 eau-theme: gershwin-eau-theme
 terminal: gershwin-terminal
@@ -83,7 +83,7 @@ tooling: check_root
 	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh tooling
 
 # Build the DriveUI tooling and run the UI test suite against a built desktop
-# (Menu/Workspace/WindowManager must be installed; run "make all" first).
+# (Menu/Filer/WindowManager must be installed; run "make all" first).
 test: check_root
 	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh test
 
