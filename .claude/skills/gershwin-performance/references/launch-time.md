@@ -3,7 +3,7 @@
 ## Rules
 
 - Private Xvfb, never the live desktop. Plain apps may run as yourself;
-  WindowManager, Menu and Workspace only as a test user (gershwin-ui-testing).
+  WindowManager, Menu and Filer only as a test user (gershwin-ui-testing).
 - Pass `-GSTheme GNUstep` unless the theme is what you measure.
 - `unset LD_PRELOAD` (the session may preload a library) or say you kept it.
 - Say whether the cache was warm or cold.

@@ -5,8 +5,8 @@
 # app.
 # Usage (isolated slot, never the live desktop):
 #   count-mousedown.sh <N> <App> <mangled symbol> <x> <y1> [y2 ...]
-#   count-mousedown.sh 89 Workspace _i_DockIcon__mouseDown_ 790 1079 1078
-# Find the symbol with: nm -C <binary or lib> | grep 'DockIcon.*mouseDown'
+#   count-mousedown.sh 89 Filer _i_GWDockView__mouseDown_ 790 1079 1078
+# Find the symbol with: nm -C <binary or lib> | grep 'GWDockView.*mouseDown'
 N=$1; APP=$2; SYM=$3; X=$4; shift 4
 PID=$(pgrep -u "uitest$N" -x "$APP")
 [ -n "$PID" ] || { echo "no $APP in slot $N"; exit 1; }

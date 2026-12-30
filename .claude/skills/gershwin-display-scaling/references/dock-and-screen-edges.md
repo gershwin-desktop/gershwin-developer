@@ -5,7 +5,7 @@
 Point constants passed to `initWithContentRect:` or compared with
 `[[NSScreen mainScreen] frame]` are pixels, so such a window (Dock-style apps)
 keeps 1.0 size while the menu bar grows. First check
-`grep -rn GSScaleFactor <app>`. Workspace's `Desktop/Dock/Dock.m`
+`grep -rn GSScaleFactor <app>`. Filer's `Filer/GWDockWindowController.m`
 `_dockScaleFactor()` is the reference idiom.
 
 Fix:
@@ -46,7 +46,7 @@ Slot at the target resolution and scale, full session:
 DISPLAY=:$N python3 scripts/edge-windows.py 1080 | sort -n   # rows 0,1,H-2,H-1
 DISPLAY=:$N xwininfo -root -tree | grep -i inputonly         # rule out overlays
 DISPLAY=:$N sh scripts/edge-click-probe.sh 215 0 215 1
-sh scripts/count-mousedown.sh $N Workspace _i_DockIcon__mouseDown_ 790 1079 1078
+sh scripts/count-mousedown.sh $N Filer _i_GWDockView__mouseDown_ 790 1079 1078
 ```
 
 Always probe the edge row AND the next one (the control). The window under the

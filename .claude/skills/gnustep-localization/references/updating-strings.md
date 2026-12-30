@@ -65,10 +65,8 @@ sed -n 's/^[[:space:]]*"\([^"]*\)".*/\1/p' File.strings | sort | uniq -d
    literal newlines inside quotes.
 6. Re-run the check.
 
-gershwin-workspace carries helpers for these steps in `Tools/`
-(`check-translations.sh`, `dedup-strings.py`, `clean-strings.py`,
-`fill-translations.sh`, `translate-missing.py`); read them before reusing them
-elsewhere.
+gershwin-filer carries a helper for these steps, `Localization/update-strings.sh`;
+read it before reusing it elsewhere.
 
 ## Optional local pre-commit check
 

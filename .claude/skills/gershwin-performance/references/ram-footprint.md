@@ -6,7 +6,7 @@ gnustep-memory-debugging.
 ## Split PSS
 
 ```sh
-sh scripts/pss-breakdown.sh <user>    # WindowManager, Menu, Workspace (Linux)
+sh scripts/pss-breakdown.sh <user>    # WindowManager, Menu, Filer (Linux)
 ```
 
 - `[heap]` (main malloc arena) is usually most of the PSS: that is where to

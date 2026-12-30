@@ -85,9 +85,9 @@ still fail silently in the conversion to X.
 
 ## Opening, closing, choosing
 
-- Go To Folder in Workspace: `chord alt shift g`, then type into the
-  `CompletionField` and `press`.
-- Open a folder in a RUNNING Workspace over DO (check the name exists in
+- Go To Folder in Filer: `chord alt shift g`, then type into the
+  `GWCompletionEditor` and `press`.
+- Open a folder in a RUNNING Filer over DO (check the name exists in
   `/tmp/GNUstepSecure<uid>/NSMessagePort/names`, base64 file names):
 
 ```objc
@@ -98,7 +98,7 @@ id p = [NSConnection rootProxyForConnectionWithRegisteredName: @"Workspace"
 ```
 
   Not `-[NSWorkspace selectFile:inFileViewerRootedAtPath:]` (launches
-  Workspace, which replaces the running one) and not `gopen <dir>` (folders
+  Filer, which replaces the running one) and not `gopen <dir>` (folders
   get an "Open with" panel).
 - Never `xdotool windowclose`: it destroys or unmaps the X window without the
   app knowing; the NSWindow stays in an impossible state (and the app may stop
@@ -113,8 +113,8 @@ id p = [NSConnection rootProxyForConnectionWithRegisteredName: @"Workspace"
   then OK. The panel is reused and stays in the tree, so
   `wait_until --not-exists` on OK times out: check the effect. To type into the
   `NSForm`, click inside its cell (about +60 from its left) first.
-- File icons (FSNIcon): text is the on-disk name, `props` `state=1` means
-  selected. `FSNIconNameEditor` presence is not selection.
+- Filer draws its Dock and its icon views as one view each: single icons are
+  not in the tree. Read its state over DO or from the file system instead.
 
 ## Reading state with gdb
 

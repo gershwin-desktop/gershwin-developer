@@ -141,7 +141,7 @@ real Xorg, and keep non-accelerated Render calls out of per-frame paths.
 - Use a busy wallpaper, or stale/unmasked pixels are invisible:
   `convert -size 800x600 pattern:checkerboard -fill red -colorize 30 busy.png`,
   set `desktopinfo.imagepath` in the test user's `org.gnustep.Workspace.plist`
-  after `kill -9` of Workspace, restart WM and Workspace.
+  after `kill -9` of Filer, restart WM and Filer.
 - Transients: record `ffmpeg -f x11grab -framerate 30` while driving, crop a
   fixed band across frames and `convert ... -append`; or capture with the
   button held.

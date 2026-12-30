@@ -22,8 +22,8 @@ cd /tmp && sudo -u $U env DISPLAY=:$N HOME=/home/$U \
 - Relaunch one app with explicit env (`DISPLAY`, `HOME`, `GNUSTEP_USER_ROOT`,
   `DBUS_SESSION_BUS_ADDRESS`, `FONTCONFIG_FILE`, source GNUstep.sh). Copying
   `/proc/<pid>/environ` breaks (exported shell function, empty DISPLAY).
-- Only one Workspace per test user and display.
-- A SIGTERM'd Workspace can hang while terminating (modal "Problem Loading",
+- Only one Filer per test user and display.
+- A SIGTERM'd Filer can hang while terminating (modal "Problem Loading",
   DO call to a dead gdnc) with its socket already gone: `kill -9`.
 
 Deterministic in isolation = you have a reproducer. Gone = interference:

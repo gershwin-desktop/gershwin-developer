@@ -1,8 +1,8 @@
 # Debugging a GNUstep app crash on Windows
 
 Setup assumed: a Windows test machine reachable as `ssh <user>@<host>` (cmd.exe
-shell) with a self-contained tree on the Desktop (`Applications\Workspace.app`,
-`Library\Tools` with the DLLs, `Library\Bundles`, launcher `Workspace.cmd`) and
+shell) with a self-contained tree on the Desktop (`Applications\Filer.app`,
+`Library\Tools` with the DLLs, `Library\Bundles`, launcher `Filer.cmd`) and
 MSYS2 in `C:\msys64`.
 
 ## 1. Get the fault
@@ -24,7 +24,7 @@ offset copy the DLL over and disassemble around it (ImageBase 0x180000000):
   desktop; the app behaves differently, e.g. hangs waiting for GDNCServer). Use a
   batch file plus a one-shot scheduled task (ask first, delete the task after):
   - batch: `set PATH=<Desktop>\Library\Tools;C:\msys64\clang64\bin;%PATH%`, then
-    `gdb -batch -x g.cmds Applications\Workspace.app\Workspace.exe > gdbout.txt 2>&1`
+    `gdb -batch -x g.cmds Applications\Filer.app\Filer.exe > gdbout.txt 2>&1`
   - `g.cmds`: `run`, `bt 15`, `info registers`, `info sharedlibrary`
   - `schtasks /create /f /tn dbgws /sc once /st 23:59 /it /ru <user> /tr <bat>`,
     `schtasks /run /tn dbgws`, afterwards `schtasks /delete /f /tn dbgws`
@@ -40,9 +40,9 @@ offset copy the DLL over and disassemble around it (ImageBase 0x180000000):
 - Run the gershwin-developer workflow `Build Gershwin System (Windows)`
   (`gh workflow run build-windows.yml -R gershwin-desktop/gershwin-developer --ref
   dev`), then `gh run download <id> -n gershwin-windows-x86_64`. The
-  `windows-system` release zips do not contain Workspace.
+  `windows-system` release zips do not contain Filer.
 - Back up `Applications` and `Library` (`robocopy`), `scp` the zip, kill
-  `Workspace gdnc gpbs fswatcher gdb` (running helpers lock DLLs: "Can't unlink
+  `Filer gdnc gpbs gdb` (running helpers lock DLLs: "Can't unlink
   ... Permission denied"), then `cd Desktop && tar -xf new.zip`.
 - Prove the build has the fix: `strings -a` the DLL/EXE for the new symbol, run
   past the old crash point, check for no newer Application Error event.

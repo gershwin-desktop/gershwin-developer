@@ -10,10 +10,10 @@ display. Uses Linux `perf`.
 Count frames where produced, in the view's drawing method:
 
 ```sh
-nm -a /System/Applications/Workspace.app/Workspace | grep _i_DockIcon__drawRect_
-sudo perf probe -x /System/Applications/Workspace.app/Workspace --add 'dockdraw=0x<offset>'
-sudo perf record -e probe_Workspace:dockdraw -o frames.data -p <pid> -- sleep 16
-sudo perf probe --del 'probe_Workspace:dockdraw'     # probes persist in the kernel
+nm -a /System/Applications/Filer.app/Filer | grep _i_GWDockView__drawRect_
+sudo perf probe -x /System/Applications/Filer.app/Filer --add 'dockdraw=0x<offset>'
+sudo perf record -e probe_Filer:dockdraw -o frames.data -p <pid> -- sleep 16
+sudo perf probe --del 'probe_Filer:dockdraw'     # probes persist in the kernel
 ```
 
 - GNUstep method symbols are local, so adding by name usually fails; use the file
@@ -54,7 +54,7 @@ GNUstep until one more pixel of motion (EnterNotify is ignored): nudge.
 
 ```sh
 xdotool mousemove <far away>
-sudo perf stat -e probe_Workspace:dockdraw -p <pid> -- sleep 10    # expect 0
+sudo perf stat -e probe_Filer:dockdraw -p <pid> -- sleep 10    # expect 0
 ```
 
 Zero draws plus idle CPU (`/proc/<pid>/stat` fields 14 and 15) proves no idle

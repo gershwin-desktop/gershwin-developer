@@ -1,7 +1,7 @@
 # Animating a view that follows the pointer
 
-Example: Dock magnification, gershwin-workspace `Workspace/Desktop/Dock/`
-(`DockMagnification.h`; geometry from expired patent US7434177).
+Example: Dock magnification, gershwin-filer `Filer/GWDockTile.m`
+(`GWDockMagnifiedLengths()`; geometry from expired patent US7434177).
 
 ## Events
 

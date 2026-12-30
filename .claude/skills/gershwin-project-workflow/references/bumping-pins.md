@@ -77,7 +77,7 @@ scratch clones). Re-run a suspicious patch by hand:
   (Dock, `GSSuppressAppIcon`), `NSMenu`/`NSMenuView` external-menu mode (all
   Menu.app behavior).
 - Gershwin code that uses GUI internals (Eau theme, behaviors bundle, Menu, Dock,
-  Workspace): build it against the new headers first and read the warnings.
+  Filer): build it against the new headers first and read the warnings.
 
 ## Procedure
 
@@ -91,7 +91,7 @@ scratch clones). Re-run a suspicious patch by hand:
 4. One real install on a test machine or session (libs-gui and libs-back require
    a restart; libs-back needs a real or nested session, not just a headless
    one), run `Library/Scripts/run-uitests.sh`, check Menu, Dock, WindowManager,
-   Workspace and Mail by hand.
+   Filer and Mail by hand.
 5. Commit CSV and patch changes together on `dev`. CI (`build.yml`,
    `build-windows.yml`) covers Linux, FreeBSD, OpenBSD and Windows; the Windows
    job publishes a new `windows-system` zip. Fix what the BSDs find.

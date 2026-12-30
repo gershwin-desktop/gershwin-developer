@@ -1,11 +1,11 @@
 # User-settable preferences
 
-Example: Dock magnification in gershwin-workspace (`Workspace/Desktop/Dock/`,
+Example: Dock magnification in gershwin-filer (`Filer/GWDockWindowController.m`,
 domain `org.gnustep.Workspace`).
 
 ## Setting "does nothing" or reverts
 
-- Cause: apps save state on quit (Workspace calls `-updateDefaults` on every
+- Cause: apps save state on quit (Filer calls `-updateDefaults` on every
   component while terminating), overwriting what `defaults write` put there.
   `defaults write ...; kill <pid>` then restores the old value.
 - Fix: split keys by owner. Set by the app or its panel (window frames, dock

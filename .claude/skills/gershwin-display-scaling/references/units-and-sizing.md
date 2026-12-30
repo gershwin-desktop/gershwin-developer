@@ -37,14 +37,14 @@ e.g. 1.1) unless monitors are mixed (per-monitor-model.md).
 - A shaped window (`restrictWindow:toImage:`) is shaped pixel for pixel from
   the bitmap while the window is points x scale: build the bitmap at device
   size.
-- Saved frames are pixels. Workspace viewer geometry (`.DS_Store` `fwi0`/`bwsp`,
+- Saved frames are pixels. Filer viewer geometry (`.DS_Store` `fwi0`/`bwsp`,
   the folder's `user.com.apple.FinderInfo` xattr,
   `~/Library/Preferences/com.apple.finder.plist`, viewer prefs `geometry`) is
   in SCREEN PIXELS: place it unscaled. Scaling on open while saving measured
   pixels grows the window on each reopen. Keep the stored format; scale only
   point defaults. To test a first open delete all copies
   (`os.removexattr` works where getfattr is absent).
-- Workspace's default viewer is 750x600 points; on an 800x600 test screen
+- Filer's default viewer is 750x600 points; on an 800x600 test screen
   shrink it (`defaults write org.gnustep.Workspace browserColsWidth 100`), then
   delete the default.
 - Quick unit check: a 20-line probe (borderless window, view logging bounds,
@@ -71,7 +71,7 @@ sudo -u $U env HOME=/home/$U GNUSTEP_USER_ROOT=/home/$U/.GNUstep \
 - For one app without touching defaults: `App file... -GSScaleFactor 1.1`
   (files first). An app that reads it at launch (Dock) only needs restarting;
   anything laid out at session start needs the WHOLE session restarted
-  (restarting only Workspace gave BadWindow errors and no Desktop).
+  (restarting only Filer gave BadWindow errors and no Desktop).
 - Aim with X pixels: point p is pixel p*scale, y from the top
   (`y_px = H_px - y_pt*s`). Do not reuse coordinates from a downscaled image.
 - Positions saved at 1.0 land on a different grid at 1.1: a cluttered start is

@@ -8,8 +8,8 @@
   the `windows-system` release. `<id>` is the hash from
   `Library/Scripts/windows-system-id.sh` (Repositories.csv, windows.txt,
   patches, build scripts).
-- gershwin-workspace's `build-windows.yml` clones gershwin-developer `dev`,
-  downloads the zip with the same id (builds only if missing), builds Workspace
+- gershwin-filer's `build-windows.yml` clones gershwin-developer `dev`,
+  downloads the zip with the same id (builds only if missing), builds Filer
   and runs it under gdb (MSYS2) and on stock Windows (cut-down PATH).
 - A rerun uses today's dev and today's MSYS2, so a failure without an app change
   means the core stack or the runner image changed.

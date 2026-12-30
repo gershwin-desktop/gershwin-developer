@@ -19,7 +19,7 @@
    warn.
 4. Desktop picture/icons cover only part of each monitor. The Desktop is one
    window over all monitors. Windows at or below `NSDesktopWindowLevel` keep
-   their factor in libs-gui; the Workspace desktop window always reports
+   their factor in libs-gui; Filer's desktop window always reports
    `GSScaleFactor`, is at desktop level from creation, sized to the root in
    pixels, laid out again on a factor change.
 5. Desktop picture blurry on the other monitor: scaled twice. Render once per

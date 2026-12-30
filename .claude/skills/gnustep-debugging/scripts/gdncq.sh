@@ -11,4 +11,4 @@ ss -xp | grep "pid=$G," | awk '$3>0 || $4>0 {print $3, $4, $5, $6, $7, $8}'
 echo "peer holders of gdnc sockets that are not GNUstep apps:"
 ss -xp | grep "pid=$G," | awk '{print $8}' | while read ino; do
   ss -xp | grep -w "$ino" | grep -v "pid=$G," | grep -o 'users:.*' | cut -c1-100
-done | grep -vE '"(Workspace|Menu|WindowManager|gpbs|ddbd|Dock|DockWM|fswatcher)"' | sort | uniq -c
+done | grep -vE '"(Filer|Menu|WindowManager|gpbs|ddbd|Dock|DockWM|fswatcher)"' | sort | uniq -c

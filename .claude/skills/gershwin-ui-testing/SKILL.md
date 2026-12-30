@@ -1,6 +1,6 @@
 ---
 name: gershwin-ui-testing
-description: Use when driving, testing or debugging a running Gershwin/GNUstep UI - drive_ui, .uitest scripts, isolated Xvfb or nested sessions as a uitestN user, WindowManager/Menu/Workspace builds, icon drag-and-drop, copy/paste, window audits (clipped, untranslated or scaled controls) and flaky UI tests locally or in CI.
+description: Use when driving, testing or debugging a running Gershwin/GNUstep UI - drive_ui, .uitest scripts, isolated Xvfb or nested sessions as a uitestN user, WindowManager/Menu/Filer builds, icon drag-and-drop, copy/paste, window audits (clipped, untranslated or scaled controls) and flaky UI tests locally or in CI.
 ---
 
 # Gershwin UI testing
@@ -17,7 +17,7 @@ Whole-system boot tests: skill `gershwin-live-iso-vm`.
 - Put `DISPLAY=:<n>` on EVERY command that touches X (`drive_ui`, `xdotool`,
   `xrandr`, `xwininfo`, `import`, test tools, RandR writers). Shells usually
   inherit `DISPLAY=:0`; `unset DISPLAY` at the top of scripts.
-- Run session apps (WindowManager, Menu, Workspace) only as your slot's
+- Run session apps (WindowManager, Menu, Filer) only as your slot's
   `uitestN` user, never as the desktop user, not even on a private Xvfb:
   single-instance replacement and app-name registration are per user, and
   older builds killed every process with the same executable on any display.

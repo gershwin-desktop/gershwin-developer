@@ -3,7 +3,7 @@
 ## Establish the number
 
 ```sh
-P=$(pgrep -u "$USER" -x Workspace)
+P=$(pgrep -u "$USER" -x Filer)
 A=$(awk '{print $14+$15}' /proc/$P/stat); sleep 20
 B=$(awk '{print $14+$15}' /proc/$P/stat)
 echo "$A $B $(getconf CLK_TCK)" | awk '{printf "%.2f%% of one core\n", ($2-$1)*100/$3/20}'

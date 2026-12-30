@@ -1,6 +1,6 @@
 # A desktop process busy from Distributed Objects pushes
 
-For Menu, Workspace or WindowManager burning steady or bursty CPU while idle.
+For Menu, Filer or WindowManager burning steady or bursty CPU while idle.
 Typical chain: a client animates its window title (terminal spinner), NSApp
 renames the Windows menu item, the theme (Eau) pushes the whole application
 menu to Menu over DO (`updateMenuForApplication:clientName:`), and Menu builds
@@ -87,7 +87,7 @@ unchanged titles).
 - Background `gdb ... &` with `continue &` prints nothing; run `continue` in
   the foreground under timeout. Write to a file before grepping: output of a
   killed gdb in a pipe is lost.
-- Afterwards check `etime` of Menu, Workspace and WindowManager and report
+- Afterwards check `etime` of Menu, Filer and WindowManager and report
   restarts.
 - Do not restart a terminal to test: it may host your own session.
 

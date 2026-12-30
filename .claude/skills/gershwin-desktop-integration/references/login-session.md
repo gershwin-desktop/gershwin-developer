@@ -18,7 +18,7 @@ The theme starts the default button's pulse timer only for an enabled button alr
 
 ## gershwin-session
 
-A supervisor that only forks, waits and restarts is a small C program (instant start, little memory). Keep it portable (no Linux-only /proc in the hot path without a BSD branch). It has a CPU runaway watchdog (near a full core for 10 s) and backs off on crash loops; a restart loop is not a runaway unless measured. A Workspace crash loop right after a reboot can be a stale ddbd or fswatcher: kill them and let it respawn. A non-reproducing first-start crash may be a startup-order race; verify.
+A supervisor that only forks, waits and restarts is a small C program (instant start, little memory). Keep it portable (no Linux-only /proc in the hot path without a BSD branch). It has a CPU runaway watchdog (near a full core for 10 s) and backs off on crash loops; a restart loop is not a runaway unless measured. A Filer crash loop right after a reboot can be a stale ddbd or fswatcher: kill them and let it respawn. A non-reproducing first-start crash may be a startup-order race; verify.
 
 ## Automatic login (Live ISOs)
 

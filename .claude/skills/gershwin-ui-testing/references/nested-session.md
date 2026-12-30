@@ -84,6 +84,6 @@ parent `gershwin-session`), never `pgrep -x ... | head -1`.
 
 Older WindowManager builds killed every process with the same executable,
 across displays and (as root) users. Current code replaces only the selection
-owner on the same display, same user and same executable, and Workspace only
+owner on the same display, same user and same executable, and Filer only
 its instance on the same display (`GW_NO_KILL_INSTANCES=1` skips that, for
 running under a debugger). Check what is installed before relying on it.

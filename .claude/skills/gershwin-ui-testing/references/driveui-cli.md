@@ -98,7 +98,7 @@ match visible widgets only.
 
 - Hidden views are listed (`hidden=1`, real frames).
 - Only the SELECTED tab's view exists; `select_tab` first.
-- `CompletionField` and other NSTextViews show empty text: use `get`.
+- `GWCompletionEditor` and other NSTextViews show empty text: use `get`.
 - Open popup and context menus are not listed.
 - NSOutlineView rows can be listed incompletely: confirm with a capture, the
   data file or a gdb read of `numberOfRows`. NSTableView rows are listed and

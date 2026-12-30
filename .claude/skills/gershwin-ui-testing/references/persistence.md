@@ -2,12 +2,12 @@
 
 1. Open the folder; note window frame and icon positions.
 2. Move or resize the window (`xdotool windowmove` updates GNUstep's frame).
-3. Close through the app (Command-W). Workspace persists to `.DS_Store`, or to
+3. Close through the app (Command-W). Filer persists to `.DS_Store`, or to
    the per-volume cache `~/Library/Caches/com.apple.finder/<VOL>.DS_Store` for
    unwritable folders such as `/`.
 4. Reopen and compare.
 
-Dump with gershwin-workspace `Tools/dsutil` (`dsutil dump <file>`): geometry
+Dump with `dsutil`, installed by gershwin-filer (`dsutil dump <file>`): geometry
 is `fwi0`/`bwsp`, positions `Iloc`.
 
 ## Pitfalls

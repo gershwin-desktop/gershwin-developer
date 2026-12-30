@@ -2,7 +2,7 @@
 
 ## Layout
 
-`Tests/` mirrors the source layout (`Tests/FileViewer/` for `Workspace/FileViewer/*.m`, `Tests/FSNode/` for `FSNode/*.m`): one directory per source directory, one tool per concern.
+`Tests/` mirrors the source layout (in gershwin-filer `Tests/Core/` for `Core/*.m`, `Tests/Platform/` for `Platform/*.m`): one directory per source directory, one tool per concern.
 
 ```
 Tests/<SourceDir>/
@@ -24,8 +24,8 @@ Every name in `TEST_TOOL_NAME` needs both its `_OBJC_FILES` line and the `.m` fi
 
 Preamble:
 ```makefile
-ADDITIONAL_INCLUDE_DIRS += -I../../Workspace/FileViewer -I../../DSStore
-t_Foo_OBJC_FILES += ../../DSStore/DSStore.m ../../DSStore/DSBuddyAllocator.m
+ADDITIONAL_INCLUDE_DIRS += -I../../Core -I../../Platform
+t_Foo_OBJC_FILES += ../../Core/Foo.m
 t_Foo_TOOL_LIBS += -lgnustep-gui
 ```
 Link `-lgnustep-gui` whenever the code touches AppKit classes (`NSColor`), even headless.
@@ -49,11 +49,11 @@ Symptom: "cannot synthesize weak property ... manual reference counting", or wor
 2. **Link collaborators** as separate objects in the preamble and import only their headers. Omit a file whose `+load` swizzles something unrelated (font, AppKit class) you are not testing.
 3. **Link the built framework** when the class drags half the framework along, pinning the search path, or the tool runs against the installed copy and red/green lies:
 ```makefile
-t_MyView_TOOL_LIBS += -L../../FSNode/FSNode.framework/Versions/Current -lFSNode -lgnustep-gui
+t_MyView_TOOL_LIBS += -L../../Core/GWCore.framework/Versions/Current -lGWCore -lgnustep-gui
 # GNUstep.sh puts installed libs in LD_LIBRARY_PATH, which beats DT_RUNPATH but not DT_RPATH.
-ADDITIONAL_LDFLAGS += -Wl,--disable-new-dtags -Wl,-rpath,$(CURDIR)/../../FSNode/FSNode.framework/Versions/Current
+ADDITIONAL_LDFLAGS += -Wl,--disable-new-dtags -Wl,-rpath,$(CURDIR)/../../Core/GWCore.framework/Versions/Current
 ```
-Check: `ldd obj/t_MyView | grep FSNode` must print the build tree.
+Check: `ldd obj/t_MyView | grep GWCore` must print the build tree.
 
 CI install steps clean the build tree, and a plain `-lX` finds an older installed copy first locally (/System/Library/Libraries leads the -L list). Use the built file when present:
 ```makefile

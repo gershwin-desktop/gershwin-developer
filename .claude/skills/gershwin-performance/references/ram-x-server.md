@@ -21,7 +21,7 @@ cp scripts/icons.sh . && DISPLAY=:0 ./icons.sh   # _NET_WM_ICON bytes per client
 What usually holds memory:
 - WindowManager: back buffer and Present flip pixmaps (screen size each),
   desktop background, per-window composite pixmaps and shadows.
-- Workspace: desktop backing and wallpaper cache windows, large Dock icon
+- Filer: desktop backing and wallpaper cache windows, large Dock icon
   caches.
 - `_NET_WM_ICON`: XRes does not count properties. An unpatched libs-back puts
   the full application icon on every window, panels included (tens of MB). The
@@ -52,7 +52,7 @@ may be what triggers a walk. (`/home/<user>` is Linux; adjust on the BSDs.)
 
 A/B: kill the apps, start both builds in turn, wait 60 s, read PSS, alternate
 old/new three times. A build using new framework symbols needs
-`LD_PRELOAD=<tree>/.../libFSNode.so.1` or similar. A backend under test goes
+`LD_PRELOAD=<tree>/.../libGWCore.so.1` or similar. A backend under test goes
 into `~/Library/Bundles/libgnustep-<name>-<ver>.bundle` of the test user (keep
 the executable name, `NSExecutable` in Info-gnustep.plist), selected with
 `-GSBackend <name>`; prove it by printing

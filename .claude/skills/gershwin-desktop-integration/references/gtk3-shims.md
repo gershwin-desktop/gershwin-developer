@@ -4,7 +4,7 @@ Reference implementation: `gershwin-components/GtkNoCSD/nocsd.c` (libgershwin-gt
 
 ## How it is loaded
 
-The session exports no toolkit environment. Workspace adds it to each native program it launches, from `Workspace/Resources/ToolkitEnvironment.plist` (groups with `Requires` paths, `Lists` prepended to colon-separated variables such as LD_PRELOAD, `Variables` set only if unset; logic in `Workspace/GWLaunchEnvironment.m`, test `Tests/Workspace/t_GWLaunchEnvironment.m`). Programs of another OS (a Linux program on a BSD) get no `Lists` and lose LD_PRELOAD and LD_LIBRARY_PATH. Add a new preload as a group there, not in `Gershwin.sh`. The menu modules of `Menu/ToolkitModules` use the same table.
+The session exports no toolkit environment. Filer adds it to each native program it launches, from `Filer/Resources/ToolkitEnvironment.plist` (groups with `Requires` paths, `Lists` prepended to colon-separated variables such as LD_PRELOAD, `Variables` set only if unset; logic in `Workspace/GWLaunchEnvironment.m`, test `Tests/Workspace/t_GWLaunchEnvironment.m`). Programs of another OS (a Linux program on a BSD) get no `Lists` and lose LD_PRELOAD and LD_LIBRARY_PATH. Add a new preload as a group there, not in `Gershwin.sh`. The menu modules of `Menu/ToolkitModules` use the same table.
 
 ## What can be hooked
 

@@ -61,8 +61,7 @@ No `</dev/null` on that ssh, or the remote tar gets nothing. Keep helper scripts
   menu extra.
 - Rewrite trees: `gershwin-components/rewrite/Menu` also needs `Menu`,
   `Processes`, `Energy`, `MediaRemote`, `Libraries/BacklightBackend`,
-  `Libraries/StatusBar`; `gershwin-workspace/rewrite` needs the
-  `Tests/Contract/WTP*.h` headers from that repo.
+  `Libraries/StatusBar`.
 - NextBSD has a real CoreFoundation: code assuming none needs bridging macros.
 
 ## After installing a Menu extra

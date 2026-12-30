@@ -27,7 +27,7 @@ elogind restarted at run time may abort on stale state naming exited sessions
    any more; `update-rc.d nm-dispatcher defaults`.
 4. Snapshot `persist.img`, reboot.
 5. Check: `pgrep -x minibus`; `busctl --system list` (avahi, login1,
-   NetworkManager, nm_dispatcher, the bus); Workspace, Menu, WindowManager
+   NetworkManager, nm_dispatcher, the bus); Filer, Menu, WindowManager
    running; `nmcli -t general status` as the guest user;
    `loginctl list-sessions` after a new ssh login.
 

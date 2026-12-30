@@ -6,7 +6,7 @@ precise than a desktop session.
 ## Find the traffic first (passive)
 
 ```sh
-P=$(pgrep -u $USER -x Workspace)
+P=$(pgrep -u $USER -x Filer)
 t0=$(awk '{print $14+$15}' /proc/$P/stat); sleep 20; t1=$(awk '{print $14+$15}' /proc/$P/stat)
 echo "ticks/20s: $((t1-t0))"
 sudo timeout 20 strace -f -c -p $P -o $T/st.txt; grep -E 'poll|writev|recvmsg|clone3|statfs|openat' $T/st.txt
@@ -25,7 +25,8 @@ fine; anything else belongs in a slot or a probe.
 
 Compile the unit under test twice into a tiny tool, old from `git show`, new
 from the working copy, so the tree is untouched. scripts/probe.m is the
-Workspace example (X11AppSupport.m plus what it links); adapt its workload to
+example from Workspace, the retired file manager (X11AppSupport.m of
+gershwin-workspace plus what it links); adapt its workload to
 mimic your real caller. Guard new-only API with `#ifdef` so one probe source
 builds both.
 

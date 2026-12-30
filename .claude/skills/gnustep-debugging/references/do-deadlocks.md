@@ -11,7 +11,7 @@ sudo ss -xlp | grep -i <app>              # NSMessagePort listeners and queues
 sudo ls -l /proc/<pid>/fd/<n>             # map an fd from a backtrace to a socket
 ```
 
-Backtrace every participant: both app instances, Menu, Workspace, `gdnc` (`pgrep -u <user> -a gdnc`).
+Backtrace every participant: both app instances, Menu, Filer, `gdnc` (`pgrep -u <user> -a gdnc`).
 
 Reading `ss -xlp`: sockets are `/tmp/GNUstepSecure<uid>/NSMessagePort/ports/<pid>.<n>`. LISTEN with Recv-Q > 0: connections nobody accepts, the owner's run loop is stuck. Recv-Q 0 while the owner sits in `accept()`: a blocking accept with nothing pending, hung forever.
 
@@ -25,13 +25,13 @@ Reading `ss -xlp`: sockets are `/tmp/GNUstepSecure<uid>/NSMessagePort/ports/<pid
 
 ## `-rootProxy` ignores `setRequestTimeout:`
 
-Symptom: an app (for example Menu calling Workspace) wedges on the main thread although the peer is idle and healthy. Every sample shows `poll` (with a per-iteration chunk timeout, not the real deadline) <- `NSConnectionReplyMode` <- `-[NSConnection(Private) _getReplyRmc:for:]` (request "rootproxy") <- `-[NSConnection rootProxy]`.
+Symptom: an app (for example Menu calling Filer) wedges on the main thread although the peer is idle and healthy. Every sample shows `poll` (with a per-iteration chunk timeout, not the real deadline) <- `NSConnectionReplyMode` <- `-[NSConnection(Private) _getReplyRmc:for:]` (request "rootproxy") <- `-[NSConnection rootProxy]`.
 
 Cause: `-rootProxy` waits on the *reply* timeout, which defaults to 1.0E12 s; `setRequestTimeout:` only bounds a request in flight. A cached connection (`isValid == YES`) may still have a peer that silently died or replaced its endpoint; `isValid` does not mean "will reply".
 
 Fix: set both `-setRequestTimeout:` and `-setReplyTimeout:` before use, so a stale connection fails fast.
 
-Recovery on a live session: `kill -TERM` may not budge it (the poll just restarts); `kill -KILL` and let the `gershwin-session` supervisor restart it, if it supervises the app (Workspace, Menu, WindowManager, gs-crashd). Ask before killing anything on the user's desktop.
+Recovery on a live session: `kill -TERM` may not budge it (the poll just restarts); `kill -KILL` and let the `gershwin-session` supervisor restart it, if it supervises the app (Filer, Menu, WindowManager, gs-crashd). Ask before killing anything on the user's desktop.
 
 ## In-process deadlock: NSUserDefaults lock vs `+initialize`
 
@@ -59,5 +59,5 @@ Diagnose: gdb backtrace of gpbs shows the INCR loop in `xpbs.m`; a second pasteb
 
 Signature: app dies with "X connection to <display> broken" (or an X I/O error "fd N not open" on a background thread), often preceded by "bad data received on port handle" or "No handle for event ... on descriptor N". Code closed a number it no longer owned after it was reused by an X connection or message-port socket.
 
-- Tracer: `Library/Scripts/xfdwatch.c` prints the backtrace of every close/dup2 of an X server socket outside libxcb. Locally `cc -shared -fPIC -o x.so xfdwatch.c -ldl` and start the app with `LD_PRELOAD=x.so` (do not change the host `core_pattern`). In CI, `UITEST_CRASH_DIAGNOSTICS=1` preloads it into Workspace (`=== UITEST XFDWATCH`).
+- Tracer: `Library/Scripts/xfdwatch.c` prints the backtrace of every close/dup2 of an X server socket outside libxcb. Locally `cc -shared -fPIC -o x.so xfdwatch.c -ldl` and start the app with `LD_PRELOAD=x.so` (do not change the host `core_pattern`). In CI, `UITEST_CRASH_DIAGNOSTICS=1` preloads it into Filer (`=== UITEST XFDWATCH`).
 - Look for "close(fd) ... @finally close(fd)" and handles that close on dealloc.

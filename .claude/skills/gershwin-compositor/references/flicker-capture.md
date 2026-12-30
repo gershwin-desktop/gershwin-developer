@@ -20,7 +20,7 @@ Positions: `xwininfo -root -children | grep '"A"'`. Size: `xdpyinfo`.
 
 ```sh
 U=uitest$N; P=/System/Library/Preferences; mkdir -p $S/rec
-sudo pkill -u $U -x Workspace; sleep 3            # the "before" state
+sudo pkill -u $U -x Filer; sleep 3            # the "before" state
 ffmpeg -loglevel error -f x11grab -framerate 30 -video_size 800x600 \
        -i :$N -t 12 $S/rec/f%04d.png & FP=$!
 sleep 1
@@ -28,7 +28,7 @@ sleep 1
 sudo -u $U env DISPLAY=:$N HOME=$(getent passwd $U | cut -d: -f6) \
   FONTCONFIG_FILE=$P/fonts.conf \
   sh -c '. /System/Library/Makefiles/GNUstep.sh; cd /tmp; \
-         /System/Applications/Workspace.app/Workspace >/tmp/'$U'_ws.log 2>&1 &'
+         /System/Applications/Filer.app/Filer >/tmp/'$U'_ws.log 2>&1 &'
 wait $FP
 ```
 

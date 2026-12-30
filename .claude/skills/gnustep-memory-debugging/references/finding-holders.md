@@ -73,7 +73,7 @@ The caller left at +1 is the holder.
   `$rsi` _cmd, then `$rdx $rcx $r8 $r9`.
 - A second gdb cannot attach. To trigger the object's death from the one
   attached, put a breakpoint on something you can fire from outside (e.g.
-  `-[Workspace application:openFile:]`) and do the work in its command list.
+  `-[GWAppDelegate application:openFile:]`) and do the work in its command list.
 - Rule out a lazy pool first (scripts/objc-state.gdb: retain count above 0
   with `autoreleaseCountForObject:` 0 means a real owner).
 - Attach with `timeout` only to slot processes, never to the live desktop.

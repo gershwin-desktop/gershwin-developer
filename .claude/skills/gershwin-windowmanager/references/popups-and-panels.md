@@ -3,7 +3,7 @@
 ## Anchored pop-up window
 
 For Dock stacks, pickers and the like. Worked example:
-`gershwin-workspace/Workspace/Desktop/Dock/DockStack.m`.
+`gershwin-filer/Filer/GWDockStack.m`.
 
 - Borderless `NSWindow` subclass: `canBecomeKeyWindow` YES,
   `canBecomeMainWindow` NO, `NSPopUpMenuWindowLevel`,

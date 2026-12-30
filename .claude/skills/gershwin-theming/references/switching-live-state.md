@@ -149,7 +149,7 @@ Know these before spending time on them:
   application stops publishing, until focus moves to another application.
   `-[AppMenuWidget handleFocusChange:]` deliberately keeps a menu on a
   same-PID reload, to survive transient nil loads.
-- **Workspace's Dock** holds the `NSImage` objects it resolved earlier;
+- **Filer's Dock** holds the `NSImage` objects it resolved earlier;
   `FSNodeRep` clears its own icon cache on theme activation, the Dock's icon
   views do not re-fetch.
 

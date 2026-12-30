@@ -20,7 +20,7 @@
   with `run_uitest --drive-tool <tree>/drive_ui`, and record stray processes
   after each test.
 - In-tree DriveUI.bundle: set the test user's `GSAppKitUserBundles` to it after
-  the session is up and relaunch Menu and Workspace with `kill -9` (the session
+  the session is up and relaunch Menu and Filer with `kill -9` (the session
   script forces the SYSTEM one); restore afterwards.
 - Force English (`export LANG=C.UTF-8 LC_ALL=C.UTF-8`): sudo keeps `LANG`.
 - Mimic 2 vCPUs (Linux): `taskset -c <a>,<b>` the session start and
@@ -32,7 +32,7 @@
 
 ## Use-after-free without gdb changing the timing
 
-gdb often hides the race, and a Workspace under gdb can make Menu abort (Xlib
+gdb often hides the race, and a Filer under gdb can make Menu abort (Xlib
 "Unknown sequence number").
 
 - Start the app with cwd in a directory the test user owns,
@@ -67,7 +67,7 @@ artifact. Read these first when an app "is gone".
 - Missing CI dependency (XTest library `libxtst` for drags).
 - gpbs `--auto` exiting while clients are still connected (see
   `Library/Patches/libs-back/gpbs-auto-stop-count-all-clients.patch`).
-- Re-entrancy in Workspace app termination through Dock update / proxy release.
+- Re-entrancy in Filer app termination through Dock update / proxy release.
 - FreeBSD kqueue watchers report only "directory changed": new files missed.
 - A background thread sharing an Xlib `Display` with the main thread
   ("[xcb] Unknown sequence number"): one connection per thread. In Menu a

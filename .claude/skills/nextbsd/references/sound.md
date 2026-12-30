@@ -46,13 +46,13 @@
   Otherwise every call returns 1 and `/var/log/SettingsHelper.log` says
   "refused (1)".
 - LoginWindow writes the record (`LoginWindow/LWConsoleSession.m`). Apps
-  started from the Dock or Workspace run under the user's own launchd
+  started from the Dock or Filer run under the user's own launchd
   (`/sbin/launchd`, uid = user, ppid 1), not under gershwin-session, so the
   record lists that launchd too and is rewritten when it changes.
 - On "refused (1)" from an app: compare the record's `pid` lines with `ps`
   (launchd pid and start time).
 - An ssh shell never counts (root always does): test a pane's call from a
-  process started by a Dock click, not over ssh. Workspace's DO
+  process started by a Dock click, not over ssh. Filer's DO
   `application:openFile:` opens even an .app as a document, it does not launch
   it.
 

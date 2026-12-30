@@ -34,7 +34,7 @@ awk -F'[][]' '/^\[/{t=$2+0; if (p!="" && t-p>0.25) printf "gap %.3f before [%s] 
 Milestones: `Trying to mount root`, `Root mount waiting for`, `lo0: link state`
 (launchd up), `drmn0: <drmn>` (graphics kext attached), `VT: Replacing` (KMS
 console), Xorg `glamor initialized`, and in system.log `launchd[1] has started
-up` and the per-user launchd starting WindowManager, Workspace, Menu.
+up` and the per-user launchd starting WindowManager, Filer, Menu.
 
 ## Where the time goes (x86, warm reboot, NVMe ZFS root)
 

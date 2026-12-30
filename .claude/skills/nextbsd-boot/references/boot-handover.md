@@ -12,10 +12,10 @@ color jump or still spinner.
 | X takes the console | Xorg with `-background none` | KD_GRAPHICS -> kPEReleaseScreen: the kernel stops the spinner and paints its square with the background; the cube stays |
 | greeter gray and cursor | LoginWindow paints the X root (NextBSD only, `LWIsNextBSD()`) | gershwin-components `LoginWindow/LoginWindow.m` |
 | desktop background | WindowManager compositor fills the root | gershwin-windowmanager `WindowManager/URSCompositingManager.m` `loadDesktopBackground` |
-| desktop picture and icons | Workspace desktop window | gershwin-workspace `Workspace/Desktop/GWDesktopView.m` |
+| desktop picture and icons | Filer's desktop window | gershwin-filer `Filer/` |
 
 The gray is #BEBEBE (190/190/190) in loader, kernel splash and LoginWindow;
-they must stay identical. #5F6770 is Workspace's default backcolor
+they must stay identical. #5F6770 is Filer's default backcolor
 (gershwin-system `Library/Preferences/GlobalDefaults/org.gnustep.Workspace.plist`):
 seeing it means an old splash color or a compositor without a desktop picture.
 
@@ -29,12 +29,12 @@ seeing it means an old splash color or a compositor without a desktop picture.
 - **Still spinner.** The first paint must not draw a spinner step before the
   callout runs (fixed in nextbsd-kernel).
 - **Gray-blue for seconds before the picture.** The compositor paints the root
-  before Workspace's window shows (it holds a newly mapped window until first
+  before Filer's window shows (it holds a newly mapped window until first
   damage). It must read `desktopinfo` from the `org.gnustep.Workspace`
   persistent domain, else the merged defaults (libs-base merges every
   `GlobalDefaults/*.plist`), not from the user's plist file, which a fresh
   user lacks. WindowManager.log "no desktopinfo in preferences, using default
-  color" identifies it. Pre-rendering in Workspace does not help. Remaining
+  color" identifies it. Pre-rendering in Filer does not help. Remaining
   greeter-gray time is the compositor decoding the picture in a helper process
   (`URSRenderBackgroundInHelper`).
 - **Gray then old color before the desktop.** A kernel or WindowManager older

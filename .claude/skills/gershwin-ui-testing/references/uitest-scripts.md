@@ -32,7 +32,7 @@ variable overrides the makefile). For theme tests use eau-theme's `EauTest` or
 ## Writing tests
 
 - Fixtures with `shell "cmd"` (`/bin/sh -c`, non-zero exit fails), never `run`
-  (types into Workspace's Run dialog, cannot report failure). `${home}` is the
+  (types into Filer's Run dialog, cannot report failure). `${home}` is the
   home folder NAME, `${testdir}` the script's folder; use `~` or absolute paths
   inside `shell`. Bring your own fixtures; never rely on system folders such as
   `/Local` existing. One `shell` line per file, no `for` loops inside.

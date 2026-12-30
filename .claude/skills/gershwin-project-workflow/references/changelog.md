@@ -20,7 +20,7 @@ selectively update bullets, never rewrite it, never remove content or images.
 - Group by user-facing feature area, not by repository. `##` per area, `###`
   only for very distinct sub-areas. End with `## Under the Hood` (build system,
   CI, ports).
-- The Dock is part of Workspace: Dock items go in the Workspace section.
+- The Dock is part of Filer: Dock items go in the Filer section.
 - Bullets start with `*`; `**bold**` for feature or subsystem names. Plain
   hyphens only; "and" instead of "&".
 

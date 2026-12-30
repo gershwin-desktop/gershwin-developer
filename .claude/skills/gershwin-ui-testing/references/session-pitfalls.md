@@ -5,9 +5,9 @@ Read before trusting a result from the isolated session.
 ## Startup
 
 - Run the session script from a cwd the test user can read, or WM and
-  Workspace die with an `NSInvalidArgumentException ... NSFilePath=<cwd>`.
+  Filer die with an `NSInvalidArgumentException ... NSFilePath=<cwd>`.
 - It returns long before the desktop is ready. Early screenshots are black,
-  and killing Menu/Workspace too early kills nothing: the session's own copy
+  and killing Menu/Filer too early kills nothing: the session's own copy
   starts afterwards and you get two.
 - Check the session is complete before believing a WM failure: without Menu
   there is no `_NET_WM_STRUT`, so snapped/maximized windows put titlebars
@@ -66,12 +66,12 @@ Read before trusting a result from the isolated session.
 - `/tmp/Menu.app.crash.log` has two "fatal signal" lines per crash; count
   `Menu.app fatal signal` and match each to the preceding "Installing crash
   handlers" line.
-- A Workspace or other app that hangs or respawns when killed on the real
+- A Filer or other app that hangs or respawns when killed on the real
   desktop: ask its owner to restart it.
 - Attaching gdb to the session's Menu for long can get it killed and
   respawned: prefer a probe app or a Menu you started.
 - Defaults of a bundled app live in its `CFBundleIdentifier` domain (not the
-  process name and not necessarily `org.gnustep.<Name>`); Workspace uses
+  process name and not necessarily `org.gnustep.<Name>`); Filer uses
   `org.gnustep.Workspace`. A wrong domain looks like "the default is ignored".
 - A running app writes its settings back on quit: change defaults only while
   it is stopped.

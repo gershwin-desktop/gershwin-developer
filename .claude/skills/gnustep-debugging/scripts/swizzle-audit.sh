@@ -15,7 +15,7 @@
 # not exist, so the swizzle is dead code.
 #
 # Attach only to an app in an isolated uitest session - gdb inferior calls have
-# crashed Workspace on the user's own :0 display.
+# crashed Filer on the user's own :0 display.
 
 set -e
 

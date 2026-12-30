@@ -27,13 +27,13 @@ sudo -u "$U" sh -c '
   ARGS=""; [ -n "$3" ] && ARGS="-GSBackend $3"
   /System/Library/CoreServices/Applications/Menu.app/Menu $ARGS >/tmp/${U}_menu.log 2>&1 &
   /System/Library/CoreServices/Applications/WindowManager.app/WindowManager $ARGS >/tmp/${U}_wm.log 2>&1 &
-  /System/Applications/Workspace.app/Workspace $ARGS >/tmp/${U}_ws.log 2>&1 &
+  /System/Applications/Filer.app/Filer $ARGS >/tmp/${U}_ws.log 2>&1 &
 ' _ "$N" "$PRE" "$BACK"
 for i in $(seq 1 30); do pgrep -u "$U" -x Menu >/dev/null && break; sleep 1; done
 sleep 15
-pgrep -u "$U" -a | grep -E "Menu|Workspace|WindowManager"
+pgrep -u "$U" -a | grep -E "Menu|Filer|WindowManager"
 # Prove which gui/back each app really mapped - never trust the arguments.
-for p in $(pgrep -u "$U" -x Menu) $(pgrep -u "$U" -x Workspace); do
+for p in $(pgrep -u "$U" -x Menu) $(pgrep -u "$U" -x Filer); do
   sudo grep -m1 -o "/[^ ]*libgnustep-gui[^ ]*" /proc/$p/maps
   sudo grep -m1 -o "/[^ ]*libgnustep-back[^ ]*" /proc/$p/maps
 done

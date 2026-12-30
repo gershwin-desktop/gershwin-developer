@@ -2,7 +2,7 @@
 
 ## What goes through gdnc
 
-`[[NSWorkspace sharedWorkspace] notificationCenter]` (`_GSWorkspaceCenter` in libs-gui) does not post locally: it posts to `NSDistributedNotificationCenter`, and every app including the sender gets it back from `gdnc`. One broken client therefore silences: `GSHideOtherApplications`/`GSUnhideAllApplications` (Hide Others, Show All), `NSWorkspaceDidLaunch/DidTerminateApplication` (Dock dots), `NSApplicationDidHide/DidUnhide/DidBecomeActive`, everything Workspace observes on its workspace center.
+`[[NSWorkspace sharedWorkspace] notificationCenter]` (`_GSWorkspaceCenter` in libs-gui) does not post locally: it posts to `NSDistributedNotificationCenter`, and every app including the sender gets it back from `gdnc`. One broken client therefore silences: `GSHideOtherApplications`/`GSUnhideAllApplications` (Hide Others, Show All), `NSWorkspaceDidLaunch/DidTerminateApplication` (Dock dots), `NSApplicationDidHide/DidUnhide/DidBecomeActive`, everything Filer observes on its workspace center.
 
 Pattern: a menu item "does nothing" and unrelated inter-app state is stale, in every app at once. One app misbehaving alone is something else.
 
@@ -27,7 +27,7 @@ A large Send-Q means queued data toward a client that never reads. Find the peer
 
 A GNUstep process forking a helper (avahi/dns-sd publisher, a shell command for a global shortcut) that only redirects stdout/stderr hands it every other descriptor, including the NSMessagePort socket to gdnc (and X, DriveUI, DO sockets). The child never reads; gdnc's buffer fills; the session's notifications stop, even after the parent restarts.
 
-Rules for any fork/exec from a GNUstep process (model: `GWDetachedCommand` in gershwin-workspace):
+Rules for any fork/exec from a GNUstep process:
 - Prepare all C strings (path, argv, "/dev/null") before fork. No Objective-C in the child of a threaded process: only async-signal-safe calls.
 - `setsid()`, point 0/1/2 to `/dev/null`, then close every descriptor above stderr with a plain loop to `sysconf(_SC_OPEN_MAX)` (closefrom/close_range are not on every target). Take the limit before fork and fail if sysconf fails.
 
@@ -46,9 +46,9 @@ if (pid == 0)
   }
 ```
 
-NSTask is fine (libs-base closes descriptors in the child). In gershwin-workspace `GNUmakefile.in` is the source of truth for new sources. Commands already running keep their inherited descriptors until they exit, even after installing the fix.
+NSTask is fine (libs-base closes descriptors in the child). Commands already running keep their inherited descriptors until they exit, even after installing the fix.
 
-Proving it: (a) A/B probe: a tool that opens a marker socket, calls the launch method, compare `ls -l /proc/<childpid>/fd` old vs new (old has an extra socket); (b) in the isolated session, `defaults write GlobalShortcuts ctrl+shift+9 "sleep 900"`, fire with `xdotool key`, inspect the sleep's fds, then kill Workspace, post with `scripts/poster.m`, watch `gdncq.sh`; (c) ObjectTesting test: put a pipe on a single-digit fd (sh redirection cannot name fd 37), launch `echo leaked >&9`, close your write end, read: must get EOF.
+Proving it: (a) A/B probe: a tool that opens a marker socket, calls the launch method, compare `ls -l /proc/<childpid>/fd` old vs new (old has an extra socket); (b) in the isolated session, `defaults write GlobalShortcuts ctrl+shift+9 "sleep 900"`, fire with `xdotool key`, inspect the sleep's fds, then kill Filer, post with `scripts/poster.m`, watch `gdncq.sh`; (c) ObjectTesting test: put a pipe on a single-digit fd (sh redirection cannot name fd 37), launch `echo leaked >&9`, close your write end, read: must get EOF.
 
 ## 4. The gdnc side: one dead-but-open client can kill gdnc
 
@@ -62,7 +62,7 @@ Ask first: killing the holders stops what they provide (for example Bonjour anno
 
 ## Related: what "hide" does with a suppressed app icon
 
-Gershwin sets `GSSuppressAppIcon`. libs-gui `-[NSApplication hide:]` then only calls `-miniaturizeAll:` and `_app_is_hidden` stays NO, so `-unhideWithoutActivation` returns at once and Show All restores nothing (libs-gui limitation). Workspace restores every iconified window itself on `GSUnhideAllApplicationsNotification`, so hand-minimized windows come back too. To tell GNUstep windows from foreign ones use `_GNUSTEP_WM_ATTR` (on every libs-back window); WM_CLASS res_class is the app name.
+Gershwin sets `GSSuppressAppIcon`. libs-gui `-[NSApplication hide:]` then only calls `-miniaturizeAll:` and `_app_is_hidden` stays NO, so `-unhideWithoutActivation` returns at once and Show All restores nothing (libs-gui limitation). Filer restores every iconified window itself on `GSUnhideAllApplicationsNotification`, so hand-minimized windows come back too. To tell GNUstep windows from foreign ones use `_GNUSTEP_WM_ATTR` (on every libs-back window); WM_CLASS res_class is the app name.
 
 ## Pitfalls
 

@@ -76,7 +76,7 @@ addresses this; verify it is installed.
 
 ## Per-window leaks in long-lived hosts
 
-WindowManager, Menu and Workspace live for the session, so one graph per closed
+WindowManager, Menu and Filer live for the session, so one graph per closed
 window never goes away. Method: census in a slot
 (scripts/wm-census.sh), snapshot, 60 open/close cycles (scripts/cycles.sh),
 snapshot, diff: "+60 per class for 60 cycles" names the graph. Then watchpoint

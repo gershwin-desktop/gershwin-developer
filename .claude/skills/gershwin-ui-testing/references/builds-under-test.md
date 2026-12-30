@@ -4,7 +4,7 @@ Test from the build tree while iterating; install once at the end.
 
 ## Uninstalled binaries in a slot
 
-A WM, Menu or Workspace from any worktree runs straight from it if the test
+A WM, Menu or Filer from any worktree runs straight from it if the test
 user can read the tree. Wait until the session's own copy runs, kill only
 that, start yours:
 
@@ -34,8 +34,8 @@ uninstalled app therefore loads the INSTALLED framework and your fix never
 runs. Prepend the tree's library directory and prove it:
 
 ```sh
-LD_LIBRARY_PATH=<tree>/FSNode/FSNode.framework/Versions/1:$LD_LIBRARY_PATH
-sudo grep -o "/[^ ]*libFSNode[^ ]*" /proc/$PID/maps | sort -u   # ldd only predicts
+LD_LIBRARY_PATH=<tree>/Core/GWCore.framework/Versions/1:$LD_LIBRARY_PATH
+sudo grep -o "/[^ ]*libGWCore[^ ]*" /proc/$PID/maps | sort -u   # ldd only predicts
 ```
 
 A change in the app binary itself needs `<tree>/.../<App>.app/<App>` started
@@ -145,7 +145,7 @@ strings $I | grep -c <newSelectorOrIvar>          # contains the change?
 
 Check that tree's branch and base
 (`git merge-base --is-ancestor <tip> HEAD`) and say whose build it is before
-reinstalling over it. `gershwin-session` respawns Workspace, Menu and
+reinstalling over it. `gershwin-session` respawns Filer, Menu and
 WindowManager: after install, kill the pid (only with permission) and check
 one new instance runs from the new binary.
 
@@ -168,7 +168,7 @@ git -C <repo> worktree remove --force $W && git -C <repo> worktree prune
 ```
 
 - Every build shows the bug: look at what it loads at runtime (the theme).
-- Start both sides the same way. A hand-started Workspace can behave
+- Start both sides the same way. A hand-started Filer can behave
   differently from the script-started one (viewer placement off by a menu bar
   height), which is not your change.
 - Delete `.DS_Store` files in the test home and the app's plist before a suite

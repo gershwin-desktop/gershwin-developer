@@ -20,7 +20,7 @@ description: Use when a GNUstep/Gershwin app or test hangs, deadlocks, ignores i
 ## Workflow
 
 1. Identify the process(es) read-only (`pgrep`, DriveUI tree, `xdotool getwindowpid`).
-2. `sudo gdb -p <pid> -batch -ex 'thread apply all bt 40'` for every participant (app, Menu, Workspace, WindowManager, gdnc, gpbs as relevant).
+2. `sudo gdb -p <pid> -batch -ex 'thread apply all bt 40'` for every participant (app, Menu, Filer, WindowManager, gdnc, gpbs as relevant).
 3. Pick the reference by symptom.
 4. Fix the cause, write a test that fails without the fix (gnustep-testing), verify in the isolated session.
 

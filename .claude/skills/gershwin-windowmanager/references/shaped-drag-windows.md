@@ -3,7 +3,7 @@
 For a custom drag image, floating icon or overlay that shows a rectangle of
 leftover screen, changes look mid-drag, loses parts of a label or sits off the
 pointer (especially at GSScaleFactor != 1). Examples:
-`gershwin-workspace/FSNode/FSNIconDragSession.m`, `libs-gui/Source/GSDragView.m`.
+`gershwin-filer/Filer/GWDragPicture.m`, `libs-gui/Source/GSDragView.m`.
 `NSImage *FSNShapeableImage(NSImage *picture, CGFloat scale)` (FSNode,
 `FSNFunctions.h`) builds a suitable image: draw the picture in points with
 lockFocus, pass `[[window screen] userSpaceScaleFactor]`, feed the result to
@@ -45,7 +45,7 @@ bitmap, pixel for pixel, keeping alpha > 158/256 (`ALPHA_THRESHOLD`,
 
 ## Fly to a target (Move to Trash)
 
-Reference: `gershwin-workspace/Workspace/GWTrashFlightPath.m` (math) and
+Reference: `gershwin-filer/Filer/GWTrashFlightPath.m` (math) and
 `GWTrashFlight.m` (window and timer).
 
 - One shaped overlay window for ALL icons of one operation, not one per icon.

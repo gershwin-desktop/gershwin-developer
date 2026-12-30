@@ -74,19 +74,19 @@ xdotool mouseup 1
   (`convert hover.png -crop WxH+X+Y +repage -scale 300% crop.png`). The dragged
   icon may hide the target.
 
-Examples: gershwin-workspace `Tests/dnd_drop_onto_folder.uitest` (viewer) and
-`dnd_drop_onto_desktop_folder.uitest` (Desktop). Swapping Cancel for OK must
-make them fail on the intended line.
+Examples for Filer: the drags of `Tests/Contract/DragSupport.h` in
+gershwin-filer. Swapping Cancel for OK must make such a test fail on the
+intended line.
 
 ## Dragging onto another application's window
 
-Workspace moves Desktop/spatial icons with an in-process session
-(`FSNIconDragSession`, overlay window following the pointer) and switches to a
-real XDND drag (`startExternalDragOnEvent:`) only when
-`GWForeignWindowIsUnderPointer()` (`Workspace/X11AppSupport.m`) says yes.
+Filer moves Desktop/spatial icons with an in-process session
+(an overlay window follows the pointer) and switches to a real XDND drag only
+when `-pointerIsOverForeignWindowOfPid:skipping:` (`Platform/GWWindowServer.m`)
+says yes.
 
 - Wrong "no": the app never gets `draggingEntered:`; the icon lands on the
-  desktop behind it or Workspace offers to move into a hidden folder. A known
+  desktop behind it or Filer offers to move into a hidden folder. A known
   cause is the overlay itself being found under the pointer: it must ignore
   mouse events and the check must skip such windows of ours.
 - Diagnose mid-drag with a small Xlib tool: `XQueryPointer` on root, descend
