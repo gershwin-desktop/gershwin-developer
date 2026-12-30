@@ -47,9 +47,7 @@ env:
     swift-corelibs-libdispatch
     libs-av
     libs-steptalk
-    gershwin-system
     gershwin-systempreferences
-    gershwin-eau-theme
     gershwin-terminal
     gershwin-textedit
     gershwin-windowmanager
@@ -129,6 +127,9 @@ jobs:
 
       - name: Build Filer
         run: make filer
+
+      - name: Install the Gershwin look
+        run: ./Library/Scripts/windows-gershwin-look.sh Library/Sources/gershwin-eau-theme Library/Sources/gershwin-system
 
       # Again after Filer: it may need DLLs the core system does not, and the
       # Filer.cmd launcher is only written once the app exists.

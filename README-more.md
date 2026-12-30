@@ -138,8 +138,10 @@ What the Windows domain contains: libobjc2, tools-make, libs-base, libs-gui
 and libs-back (win32 window server drawing through cairo), all with the
 patches from `Library/Patches/`, GNUstep's WinUXTheme (the native Windows
 look, set as the default theme), plus the fonts and pictures from
-gershwin-assets. Not on Windows: gershwin-system (X session scripts),
-libdispatch, libs-av, the plistupdate hook, D-Bus, and the desktop
+gershwin-assets. `Library/Scripts/windows-gershwin-look.sh` adds the look of
+the other systems on top once Filer is built: the Eau theme, and Filer's
+settings from gershwin-system. Not on Windows: the rest of gershwin-system
+(X session scripts), libdispatch, libs-av, the plistupdate hook, D-Bus, and the desktop
 components other than Filer.
 
 `.github/workflows/build-windows.yml` runs this on GitHub Actions. After
