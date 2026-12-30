@@ -1,0 +1,148 @@
+diff --git a/Headers/win32/WIN32Server.h b/Headers/win32/WIN32Server.h
+index 4c3767e..4d7d699 100644
+--- a/Headers/win32/WIN32Server.h
++++ b/Headers/win32/WIN32Server.h
+@@ -236,7 +236,11 @@ typedef struct _win_intern {
+   NSBackingStoreType type;
+ #if (BUILD_GRAPHICS==GRAPHICS_cairo)
+   void *surface;
++  // The window shows the alpha of its surface, see -handleExposeRect:
++  BOOL usesSurfaceAlpha;
+ #endif
++  // The alpha of the window as a whole, 0 to 255
++  BYTE alpha;
+ } WIN_INTERN;
+ 
+ #endif /* _WIN32Server_h_INCLUDE */
+diff --git a/Source/cairo/Win32CairoSurface.m b/Source/cairo/Win32CairoSurface.m
+index 6961d47..2f728ba 100644
+--- a/Source/cairo/Win32CairoSurface.m
++++ b/Source/cairo/Win32CairoSurface.m
+@@ -178,8 +178,83 @@
+   NSDebugMLLog(@"Win32CairoSurface", @"size: %@\n", NSStringFromSize(newSize));
+ }
+ 
++/* Whether the window shows the alpha of its surface: a window that is not
++ * opaque does, unless Windows draws a frame around it. */
++- (BOOL) _usesSurfaceAlpha: (WIN_INTERN *)win
++{
++  return win->type != NSBackingStoreNonretained
++    && (GetWindowLongPtr(GSWINDEVICE, GWL_STYLE) & WS_CAPTION) == 0
++    && [GSWindowWithNumber((int)(intptr_t)gsDevice) isOpaque] == NO;
++}
++
++/* Hands the surface with its alpha to the desktop compositor. */
++- (void) _updateLayeredWindow: (WIN_INTERN *)win dirtyRect: (RECT)dirty
++{
++  HDC hdc = cairo_win32_surface_get_dc(_surface);
++  BLENDFUNCTION blend = { AC_SRC_OVER, 0, win->alpha, AC_SRC_ALPHA };
++  UPDATELAYEREDWINDOWINFO info = { sizeof(info) };
++  POINT source = { 0, 0 };
++  BITMAP bitmap;
++  RECT client;
++  SIZE size;
++
++  GetClientRect(GSWINDEVICE, &client);
++  size.cx = client.right - client.left;
++  size.cy = client.bottom - client.top;
++  // While a window changes its size the surface still has the old one; the
++  // window is drawn again with its new surface then.
++  if (hdc == NULL || size.cx < 1 || size.cy < 1
++    || GetObject(GetCurrentObject(hdc, OBJ_BITMAP), sizeof(bitmap), &bitmap) == 0
++    || bitmap.bmWidth != size.cx || labs(bitmap.bmHeight) != size.cy)
++    {
++      return;
++    }
++
++  cairo_surface_flush(_surface);
++  info.psize = &size;
++  info.hdcSrc = hdc;
++  info.pptSrc = &source;
++  info.pblend = &blend;
++  info.dwFlags = ULW_ALPHA;
++  info.prcDirty = &dirty;
++  if (!UpdateLayeredWindowIndirect(GSWINDEVICE, &info))
++    {
++      NSWarnMLog(@"cannot update window %p: %d", gsDevice, (int)GetLastError());
++    }
++}
++
+ - (void) handleExposeRect: (NSRect)rect
+ {
++  WIN_INTERN *win = (WIN_INTERN *)GetWindowLongPtr(GSWINDEVICE, GWLP_USERDATA);
++
++  if (win && _surface)
++    {
++      BOOL wanted = [self _usesSurfaceAlpha: win];
++
++      if (wanted != win->usesSurfaceAlpha)
++        {
++          LONG_PTR style = GetWindowLongPtr(GSWINDEVICE, GWL_EXSTYLE);
++
++          // A layered window changes between one alpha for all of it and the
++          // alpha of its surface only by being made layered anew.
++          win->usesSurfaceAlpha = wanted;
++          SetWindowLongPtr(GSWINDEVICE, GWL_EXSTYLE, style & ~WS_EX_LAYERED);
++          SetWindowLongPtr(GSWINDEVICE, GWL_EXSTYLE, style | WS_EX_LAYERED);
++          if (wanted == NO)
++            {
++              SetLayeredWindowAttributes(GSWINDEVICE, 0, win->alpha, LWA_ALPHA);
++            }
++          rect = NSMakeRect(0, 0, [self size].width, [self size].height);
++        }
++      if (wanted)
++        {
++          [self _updateLayeredWindow: win
++                           dirtyRect: GSWindowRectToMS((WIN32Server*)GSCurrentServer(),
++                                                       GSWINDEVICE, rect)];
++          return;
++        }
++    }
++
+   // If the surface is buffered then we will have been invoked...
+   HDC hdc = GetDC(GSWINDEVICE);
+   
+diff --git a/Source/win32/WIN32Server.m b/Source/win32/WIN32Server.m
+index 3bd1715..edba401 100644
+--- a/Source/win32/WIN32Server.m
++++ b/Source/win32/WIN32Server.m
+@@ -2307,6 +2307,27 @@ LRESULT CALLBACK windowEnumCallback(HWND hwnd, LPARAM lParam)
+ 
+ - (void) setalpha: (float)alpha: (int) win
+ {
++  WIN_INTERN *intern = (WIN_INTERN *)GetWindowLongPtr((HWND)win, GWLP_USERDATA);
++
++  if (intern)
++    {
++      intern->alpha = 255 * alpha;
++#if (BUILD_GRAPHICS==GRAPHICS_cairo)
++      if (intern->usesSurfaceAlpha && intern->surface)
++        {
++          // SetLayeredWindowAttributes() would end the use of the surface's
++          // alpha, so show the surface again with the new alpha.
++          RECT r;
++
++          GetClientRect((HWND)win, &r);
++          [[GSCurrentContext() class]
++            handleExposeRect: MSWindowRectToGS(self, (HWND)win, r)
++                   forDriver: intern->surface];
++          return;
++        }
++#endif
++    }
++
+   if (alpha > 0.99)
+     {
+       SetWindowLongPtr((HWND)win, GWL_EXSTYLE,
+diff --git a/Source/win32/w32_create.m b/Source/win32/w32_create.m
+index 040ec32..925709b 100644
+--- a/Source/win32/w32_create.m
++++ b/Source/win32/w32_create.m
+@@ -66,6 +66,7 @@
+   memset(ime, 0, sizeof(IME_INFO_T));
+   win->type = type;
+   win->useHDC = NO;
++  win->alpha = 255;
+ 
+   // Save win internals structure pointer for window handle...
+   SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR)win);
