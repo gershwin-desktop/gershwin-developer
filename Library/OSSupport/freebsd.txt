@@ -43,6 +43,7 @@ libtool
 libvncserver
 freerdp
 ffmpeg
+v4l_compat
 sqlite3
 xdotool
 alsa-lib
