@@ -72,7 +72,16 @@ fi
 # working on such a tree; they fetch a branch or a pinned commit they do not
 # have yet with --depth 1 instead of pulling in the whole history. Unset (the
 # default) clones the full history, as a development machine wants it.
-SHALLOW="${SHALLOW:-0}"
+# Unset in a gershwin-developer that is itself a shallow clone, which is how
+# every image clones it, means SHALLOW=1 as well: an image that forgets to
+# set it still ships no history. SHALLOW=0 asks for the full history anyway.
+if [ -z "${SHALLOW:-}" ]; then
+    SHALLOW=0
+    if [ "$(git -C "$(dirname "$0")/../.." rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
+        SHALLOW=1
+        echo "gershwin-developer is a shallow clone; cloning every repository with its newest commit only."
+    fi
+fi
 
 ON_BRANCH=""     # repos actually placed on $BRANCH (for the end-of-run summary)
 
