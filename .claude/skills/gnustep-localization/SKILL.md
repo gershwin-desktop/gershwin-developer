@@ -38,11 +38,16 @@ description: Use when translating a GNUstep or Gershwin app, adding a language, 
 | Translating .gorm based apps, fitting clipped controls | [references/gorm-localization.md](references/gorm-localization.md) |
 | Inspecting and editing a .gorm from the shell | [references/gorm-editing.md](references/gorm-editing.md) |
 | Ported nibs that load but do nothing | [references/nib-conversion-repair.md](references/nib-conversion-repair.md) |
+| German wording for the 10.5-era desktop: glossary, Sie, Ablage, Programm | [references/german-wording.md](references/german-wording.md) |
+| Checking an English/German pair, and the code changes a translation forces (plural suffixes, positional placeholders, dynamic keys, literals the program matches) | [references/validation-and-code-fixes.md](references/validation-and-code-fixes.md) |
 
 ## Scripts
 
 - [scripts/make-strings.py](scripts/make-strings.py) `MAP.json LANG [--keys]`:
   collect keys from `*.m`, write `LANG.lproj/Localizable.strings`.
+- [scripts/check-strings.py](scripts/check-strings.py) `English.strings German.strings [-v]`:
+  missing and extra keys, placeholder counts, em dashes, syntax, and the values
+  still identical to English. Exit 1 on any problem.
 - [scripts/gorm-l10n.m](scripts/gorm-l10n.m): extract or translate a gorm.
 - [scripts/apply-all.sh](scripts/apply-all.sh)
   `PROJECT LANG MAP.plist FIXUPS.plist DISPLAY` with `TOOL` set: all gorms.
