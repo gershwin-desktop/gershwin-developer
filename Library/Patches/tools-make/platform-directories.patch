@@ -1,0 +1,44 @@
+diff --git a/openapp.in b/openapp.in
+index a72f9e9..921b154 100755
+--- a/openapp.in
++++ b/openapp.in
+@@ -281,6 +281,39 @@ else
+ 
+ fi
+ 
++# A multi platform bundle holds the program in a directory named
++# <os>-<machine>-objc<abi>-base<version>[-gui<version>].  Only a directory
++# whose OS, machine and libraries are present here can run.
++openapp_library_installed() {
++  [ -e "/System/Library/Libraries/$1" ] || [ -e "/Local/Library/Libraries/$1" ]
++}
++
++case `uname -s` in
++  Linux)
++    openapp_os=linux_gnu
++    ls /lib/ld-musl-* >/dev/null 2>&1 && openapp_os=linux_musl
++    openapp_machine=`uname -m` ;;
++  OpenBSD)
++    openapp_os=openbsd`uname -r`
++    openapp_machine=`uname -p` ;;
++  *)
++    openapp_os=`uname -s | tr '[:upper:]' '[:lower:]'``uname -r | cut -d. -f1`
++    openapp_machine=`uname -p` ;;
++esac
++
++# Sorted by name, so the last usable one has the highest versions.
++for openapp_dir in "$openapp_full_appname/$openapp_os-$openapp_machine"-objc*-base*; do
++  [ -x "$openapp_dir/$openapp_appname" ] || continue
++  openapp_platform=`basename "$openapp_dir"`
++  openapp_base=`echo "$openapp_platform" | sed -n 's/.*-base\([0-9.]*\).*/\1/p'`
++  openapp_gui=`echo "$openapp_platform" | sed -n 's/.*-gui\([0-9.]*\)$/\1/p'`
++  openapp_library_installed "libgnustep-base.so.$openapp_base" || continue
++  if [ -n "$openapp_gui" ]; then
++    openapp_library_installed "libgnustep-gui.so.$openapp_gui" || continue
++  fi
++  openapp_app_executable="$openapp_dir/$openapp_appname"
++done
++
+   
+ if [ ! -f "$openapp_app_executable" ]; then
+   echo "Could not find $openapp_app_executable executable/script"
