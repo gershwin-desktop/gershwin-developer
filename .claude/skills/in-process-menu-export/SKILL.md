@@ -36,9 +36,18 @@ points at the bus.
 
 ## Tray menus
 
-They need no work: without a bus, appindicator and Qt tray icons fall back to
-the X system tray (XEmbed), which Menu hosts, and the program draws its menu
-itself.
+Without a bus, appindicator and Qt tray icons fall back to the X system tray
+(XEmbed) and draw their menus themselves. For the desktop to draw them, read
+them in-process too (gershwin-components `Menu/ToolkitModules/{gtk,qt}/tray.c`)
+and send them over the status item channel of `Libraries/StatusBar`.
+
+- appindicator: override `set_property` and the `fallback` class slot. Programs
+  load the library after the GTK module: poll with `RTLD_NOLOAD`, first from a
+  high priority idle, which runs before the fallback timer.
+- Qt: `findChildren<QSystemTrayIcon>` below qApp and the top level widgets.
+  Hide Qt's tray window with the `_XEMBED_INFO` mapped flag; a plain hide
+  leaves an empty slot in the tray.
+- Test with the library loaded after `import Gtk`, not before.
 
 ## Pitfalls
 
