@@ -46,3 +46,6 @@ aspell
 aspell-en
 bluez
 bluez-utils
+fuse3
+fuse3
+fuse3

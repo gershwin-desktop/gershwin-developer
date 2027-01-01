@@ -51,3 +51,5 @@ alsa-seq-server
 alsa-utils
 aspell
 en-aspell
+fusefs-libs3
+fusefs-libs3

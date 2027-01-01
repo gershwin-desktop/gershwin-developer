@@ -81,3 +81,11 @@ libaspell-dev
 aspell-en
 # The Bluetooth pane and menu extra drive BlueZ through bluetoothctl.
 bluez
+fuse3
+libfuse3-dev
+fuse3
+libfuse3-dev
+fuse3
+libfuse3-dev
+fuse3
+libfuse3-dev

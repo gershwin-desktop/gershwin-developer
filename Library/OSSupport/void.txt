@@ -52,3 +52,5 @@ alsa-lib-devel
 aspell-devel
 aspell-en
 bluez
+fuse3
+fuse3-devel
