@@ -1,0 +1,29 @@
+--- a/Source/NSBundle.m
++++ b/Source/NSBundle.m
+@@ -598,6 +598,7 @@
+          tool.  */
+       NSString *toolName = [GSPrivateExecutablePath() lastPathComponent];
+       NSString *toolPath;
++      const char *env;
+ 
+ #if defined(_WIN32) || defined(__CYGWIN__)
+       toolName = [toolName stringByDeletingPathExtension];
+@@ -618,7 +619,17 @@
+ 	}
+       /* target dir */
+       s = [toolPath lastPathComponent];
+-      if ([s isEqual: gnustep_target_dir])
++      /* +initialize reads the environment, but we are also reached before
++       * it, from +[NSUserDefaults initialize], and the path found then is
++       * kept.
++       */
++      env = getenv("GNUSTEP_TARGET_DIR");
++      if (NULL == env)
++	{
++	  env = getenv("GNUSTEP_HOST_DIR");
++	}
++      if ([s isEqual: gnustep_target_dir]
++	|| (env != NULL && [s isEqual: [NSString stringWithUTF8String: env]]))
+ 	{
+ 	  toolPath = [toolPath stringByDeletingLastPathComponent];
+ 	}
