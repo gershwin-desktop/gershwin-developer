@@ -17,7 +17,7 @@ ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 ADDITIONAL_OBJCFLAGS += -Wno-deprecated
 ADDITIONAL_OBJCCFLAGS += -Wno-deprecated
 
-uitest_tests_OBJC_FILES=uitest_tests.m UITestStrayApps.m UITestDetachedLaunch.m ../JUnitReporter.m
+uitest_tests_OBJC_FILES=uitest_tests.m UITestStrayApps.m UITestDetachedLaunch.m UITestScriptLimit.m ../JUnitReporter.m
 uitest_tests_C_FILES=UITestScreenHistory.c
 uitest_tests_LIBRARIES = gnustep-gui gnustep-base objc
 uitest_tests_CFLAGS += $(shell pkg-config --cflags xcb 2>/dev/null)
@@ -27,7 +27,7 @@ include $(GNUSTEP_MAKEFILES)/tool.make
 
 # t_junit - unit coverage for the JUnit result model and serializer.
 # t_treeformat - unit coverage for the DriveUI widget tree wire format.
-TEST_TOOL_NAME = t_junit t_treeformat t_strayapps t_driveuisocket t_detachedlaunch t_appoutput t_parser
+TEST_TOOL_NAME = t_junit t_treeformat t_strayapps t_driveuisocket t_detachedlaunch t_appoutput t_parser t_scriptlimit
 
 t_junit_OBJC_FILES = t_junit.m ../JUnitReporter.m
 t_junit_TOOL_LIBS = -lgnustep-base
@@ -49,6 +49,9 @@ t_appoutput_TOOL_LIBS = -lgnustep-base
 
 t_parser_OBJC_FILES = t_parser.m
 t_parser_TOOL_LIBS = -lgnustep-base
+
+t_scriptlimit_OBJC_FILES = t_scriptlimit.m
+t_scriptlimit_TOOL_LIBS = -lgnustep-base
 
 include $(GNUSTEP_MAKEFILES)/test-tool.make
 

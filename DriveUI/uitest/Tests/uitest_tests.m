@@ -46,6 +46,7 @@
 #import "../JUnitReporter.h"
 #import "UITestStrayApps.h"
 #import "UITestDetachedLaunch.h"
+#import "UITestScriptLimit.h"
 #import "UITestScreenHistory.h"
 
 static NSString *runner = @"/System/Library/Tools/run_uitest";
@@ -803,6 +804,12 @@ runScriptBody(NSString *abs, GSUITestResult *result)
   if ((env = getenv("UITEST_TEST_TIMEOUT")) != NULL && *env != '\0')
     {
       deadline = atof(env);
+    }
+  double declared = UITestScriptLimit(
+    [NSString stringWithContentsOfFile: abs]);
+  if (declared > deadline)
+    {
+      deadline = declared;
     }
 
   NSTask *task = [[NSTask alloc] init];

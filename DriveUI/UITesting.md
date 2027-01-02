@@ -421,6 +421,8 @@ a 0 ms timeout thousands of times per second, ~20% CPU).
   otherwise grind a stuck test until the CI job's overall cap kills the whole
   run with no report at all.  The deadline aborts the script and fails that
   test alone in about a minute.
+  A script whose own work takes longer, such as a large download, says so in a
+  comment line: `# wall-clock limit: 600 s`.
 
 Tune or disable with `UITEST_CPU_WATCH` (off|on), `UITEST_CPU_THRESHOLD`,
 `UITEST_CPU_SAMPLES`, `UITEST_CPU_IDLE`, `UITEST_TEST_TIMEOUT`.
