@@ -1,6 +1,6 @@
 ---
 name: zfs-throwaway-pool-tests
-description: Use when code that creates, mounts, checks, repairs, ejects or destroys ZFS pools (Disk Utility, installers, backup or snapshot tools) has to be tested for real on Linux, FreeBSD or NextBSD without touching a real disk - pools named dutest* on files attached as loop or md devices, as an ordinary user with sudo. Covers setup and guarded cleanup, recorded zpool output as fixtures, what differs between the systems (labels readable only by root, lsblk, parsing zpool import), and the ZFS traps found - zpool create refusing a non-empty mount folder, the NextBSD zfs self-deadlock when one command moves several mounts, export and "last used by another system", scrub on an ejected pool with import -N. Also for testing mount and eject of a removable disk on Linux without the desktop noticing - a scsi_debug disk in a private mount namespace.
+description: Use when code that creates, mounts, checks, repairs, ejects or destroys ZFS pools (Disk Utility, installers, backup or snapshot tools) has to be tested for real on Linux, FreeBSD or NextBSD without touching a real disk - pools named dutest* on files attached as loop or md devices, as an ordinary user with sudo. Covers setup and guarded cleanup, recorded zpool output as fixtures, what differs between the systems (labels readable only by root, lsblk, parsing zpool import), and the ZFS traps found - zpool create refusing a non-empty mount folder, the NextBSD zfs self-deadlock when one command moves several mounts, export and "last used by another system", scrub on an ejected pool with import -N. Also for testing mount and eject of a removable disk on Linux without the desktop noticing - a scsi_debug disk in a private mount namespace. And for testing code that erases, partitions, restores or clones disks with any file system - what to compare after a copy, larger and smaller destinations, old signatures, identifiers, compressed and damaged images, and why udev and an automounter make writes to a disk fail now and then.
 ---
 
 # Test ZFS code on throwaway pools
@@ -126,3 +126,50 @@ sudo modprobe -r scsi_debug
 - Partitions under 64 MB are refused, hence 300 MB in two halves.
 - To read the disks of a pool: `zpool list -vHPL`, no root needed. Groups such
   as `mirror-0` are listed there too, so take only names that begin with `/`.
+
+## Erase, restore and clone on throwaway disks (Linux)
+
+Worked example: `gershwin-components/DiskUtility/Tests/TestLiveRestore.m`. It
+runs in seconds on two sparse files (128 MB source, 200 MB destination).
+
+Run it twice: between loop disks, and with a `scsi_debug` disk as the
+destination, this time WITHOUT a private mount namespace. An automounter (devmon)
+leaves loop disks alone but takes removable ones, so only the second run finds
+the races below. Repeat it: they do not show every time.
+
+What to check:
+
+- Refusals come before the first write: `sha256sum` of the destination is the
+  same after a source that is too large, a disk copied onto its own partition
+  and an image that is cut off.
+- A larger destination: `sfdisk -V` says "No errors detected". After a plain
+  copy the second GUID table is in the middle of the disk;
+  `sfdisk --relocate gpt-bak-std DISK` moves it (`gpart recover` on FreeBSD).
+- Compare only as many bytes as were copied. Reading the destination to its end
+  into something that stops earlier hangs, and only with a larger disk.
+- Exact copy: PTUUID, UUID and PART_ENTRY_UUID of every node (`blkid -p`) equal
+  those of the source. Copy with new identifiers: none is equal, and `fsck -n`
+  of every file system and a file put there before are still fine.
+- ISO images with a partition table: written byte for byte (`cmp -n`), never
+  "repaired".
+- Old signatures: put a RAID mark (`mdadm --metadata=1.0`), a pool or an ISO
+  there first. They sit at the start AND the end of the disk and of each
+  partition, and outlive a new partition table.
+- Partition types: `blkid -p -o value -s PART_ENTRY_TYPE`. exFAT and NTFS need
+  basic data (GUID) or 7 (MBR), or Windows does not show them.
+
+Traps:
+
+- Whenever a program that had a disk open for writing closes it, udev may take
+  the nodes of the partitions away and make them again. The next command then
+  fails with "No such file or directory", or "in use" once the automounter was
+  faster. Run `udevadm settle` first, and on a failure unmount and try again a
+  few times.
+- The automounter may mount a fresh copy before it is compared, and mounting
+  changes ext4. Unmount before comparing or checking.
+- `modprobe -r scsi_debug` says "in use" for the same reason: settle, unmount
+  what is on that disk, try again.
+- To read an unmounted ext4 volume use `debugfs -R 'cat /file' NODE`, to write
+  one `debugfs -w -R 'write FILE NAME' NODE`: nothing gets mounted.
+- Run the test as the user with `SUDO_ASKPASS` set, as the application does.
+- NTFS needs `mkntfs` from ntfs-3g. Without it, say that NTFS is untested.
