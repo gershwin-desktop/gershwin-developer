@@ -3,8 +3,7 @@
 # The repositories and core libraries with a build target of their own, named
 # after them (see "Granular build targets" below). Defined before .PHONY,
 # which make expands as it reads it.
-REPOSITORY_TARGETS = gershwin-filer gershwin-systempreferences \
-	gershwin-eau-theme gershwin-terminal gershwin-textedit \
+REPOSITORY_TARGETS = gershwin-filer gershwin-eau-theme gershwin-terminal gershwin-textedit \
 	gershwin-windowmanager gershwin-components
 
 LIBRARY_TARGETS = swift-corelibs-libdispatch libobjc2 tools-make libs-base \
@@ -71,7 +70,10 @@ $(LIBRARY_TARGETS): check_root
 # The names the repository targets had before; the CI of every repository
 # calls them, so they stay.
 filer: gershwin-filer
-systempreferences: gershwin-systempreferences
+# System Preferences is a part of gershwin-components that is needed before
+# the rest of it, whose panes link its framework.
+systempreferences: check_root
+	@FROM_MAKEFILE=1 sh ./Library/Scripts/install-system-domain.sh systempreferences
 eau-theme: gershwin-eau-theme
 terminal: gershwin-terminal
 textedit: gershwin-textedit

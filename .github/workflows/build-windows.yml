@@ -47,7 +47,6 @@ env:
     swift-corelibs-libdispatch
     libs-av
     libs-steptalk
-    gershwin-systempreferences
     gershwin-terminal
     gershwin-textedit
     gershwin-windowmanager

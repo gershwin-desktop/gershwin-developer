@@ -300,7 +300,6 @@ fi
 # gershwin-eau-theme           4babcb0
 # gershwin-assets              4deb482
 # gershwin-system              cdeafb6
-# gershwin-systempreferences   8d49f50
 # gershwin-terminal            71124e3
 # gershwin-textedit            3df6db8
 

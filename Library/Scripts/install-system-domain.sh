@@ -729,13 +729,13 @@ install_filer() {
 
 build_systempreferences() {
   ensure_gnustep_env
-  cd "$REPOS_DIR/gershwin-systempreferences"
+  cd "$REPOS_DIR/gershwin-components/SystemPreferences"
   $MAKE_CMD -j"$CPUS" || exit 1
 }
 
 install_systempreferences() {
   ensure_gnustep_env
-  cd "$REPOS_DIR/gershwin-systempreferences"
+  cd "$REPOS_DIR/gershwin-components/SystemPreferences"
   $MAKE_CMD -j"$CPUS" install
   $MAKE_CMD clean
 }
@@ -866,7 +866,6 @@ build_one_repo() {
     libs-gui)                   build_libsgui ;;
     libs-back)                  build_libsback ;;
     libs-av)                    build_libsav ;;
-    gershwin-systempreferences) build_systempreferences ;;
     gershwin-filer)             build_filer ;;
     gershwin-eau-theme)         build_eau_theme ;;
     gershwin-terminal)          build_terminal ;;
@@ -903,7 +902,6 @@ install_one_repo() {
     libs-gui)                   install_libsgui ;;
     libs-back)                  install_libsback ;;
     libs-av)                    install_libsav ;;
-    gershwin-systempreferences) install_systempreferences ;;
     gershwin-filer)             install_filer ;;
     gershwin-eau-theme)         install_eau_theme ;;
     gershwin-terminal)          install_terminal ;;
@@ -931,7 +929,7 @@ TARGET="${1:-all}"
 # gershwin-filer); the short names below are what they had before and are
 # still accepted.
 case "$TARGET" in
-  gershwin-filer|gershwin-systempreferences|gershwin-eau-theme|\
+  gershwin-filer|gershwin-eau-theme|\
   gershwin-terminal|gershwin-textedit|gershwin-windowmanager|gershwin-components)
     TARGET="${TARGET#gershwin-}"
     ;;
@@ -1001,7 +999,7 @@ case "$TARGET" in
     ;;
   *)
     echo "Unknown target: $TARGET"
-    echo "Valid targets: corelibs gershwin-filer gershwin-systempreferences gershwin-eau-theme gershwin-terminal gershwin-textedit gershwin-windowmanager gershwin-components tooling test all"
+    echo "Valid targets: corelibs gershwin-filer gershwin-eau-theme gershwin-terminal gershwin-textedit gershwin-windowmanager gershwin-components tooling test all"
     echo "(each gershwin-<name> also as <name>)"
     echo "Or: build-repo <name> / install-repo <name> for one repository from Library/Repositories.plist"
     exit 1
