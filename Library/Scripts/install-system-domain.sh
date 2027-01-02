@@ -143,7 +143,13 @@ fi
 # tools-make.  The corelibs stage sources it itself at the right moment, so this
 # is only used by the individual app/component stages when they are run on their
 # own (e.g. "make filer" in CI after "make corelibs").
+# Sourced once: every further time made PKG_CONFIG_PATH longer, and NetBSD's
+# sh, which had all of it to redo before each step, crashed in the end.
+gnustep_env_loaded=0
 ensure_gnustep_env() {
+  if [ "$gnustep_env_loaded" -eq 1 ]; then
+    return
+  fi
   if [ ! -f /System/Library/Makefiles/GNUstep.sh ]; then
     echo "GNUstep environment not found at /System/Library/Makefiles/GNUstep.sh."
     echo "Build the core libraries first:  make corelibs"
@@ -154,6 +160,7 @@ ensure_gnustep_env() {
   # libminibus installs dbus-1.pc into the SYSTEM domain instead of the
   # operating system shipping a libdbus development package.
   export PKG_CONFIG_PATH="/System/Library/Libraries/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  gnustep_env_loaded=1
 }
 
 # --- corelibs, split into one build_<repo>/install_<repo> pair per
