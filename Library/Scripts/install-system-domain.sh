@@ -727,17 +727,17 @@ install_filer() {
   $MAKE_CMD clean
 }
 
+# make changes the directory itself because NetBSD's sh crashes in "cd" when
+# this one follows the libminibus build.
 build_systempreferences() {
   ensure_gnustep_env
-  cd "$REPOS_DIR/gershwin-components/SystemPreferences"
-  $MAKE_CMD -j"$CPUS" || exit 1
+  $MAKE_CMD -C "$REPOS_DIR/gershwin-components/SystemPreferences" -j"$CPUS" || exit 1
 }
 
 install_systempreferences() {
   ensure_gnustep_env
-  cd "$REPOS_DIR/gershwin-components/SystemPreferences"
-  $MAKE_CMD -j"$CPUS" install
-  $MAKE_CMD clean
+  $MAKE_CMD -C "$REPOS_DIR/gershwin-components/SystemPreferences" -j"$CPUS" install
+  $MAKE_CMD -C "$REPOS_DIR/gershwin-components/SystemPreferences" clean
 }
 
 build_eau_theme() {
